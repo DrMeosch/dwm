@@ -422,7 +422,10 @@ symbolic link first on its `PATH`, which the check points at a stub that exits
 at once while it stands in for the sampler, and at the fixture build of the real
 sampler otherwise; samplers are counted by their executable and `DISPLAY` in
 `/proc`, so an installed `dwmsysmon` is never started or counted. It also checks that the section is centred
-in the bar with a short and with a long status text, and is left out, without
+in the bar with a short status text, that a long status text changes nothing
+left of itself (the text is as many `m`s as leave the section room for its full
+graphs with the bar height and three widths of an `m` to spare, measured on the bar, so the check
+holds whatever font `monospace` resolves to), and that it is left out, without
 overlapping anything, when a very long status text reaches the centre, with
 the CPU usage alone, with the temperature and one, two or four fans, and with a
 GPU usage after them. It first
