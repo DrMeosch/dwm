@@ -285,8 +285,8 @@ m_width(XImage *base, const char *basetext)
  * The section stays put with a long status text: plain is the bar with the
  * section and a short status text, the section ending at column right, and mw
  * is how wide an "m" is. The status text then gets as many "m"s as fit with
- * three widths of room to spare, more than the gap the section keeps from it,
- * so the section has room for its full graphs and must not move, shrink or
+ * three widths of room to spare beyond the bar height, more than the gap and
+ * padding the section keeps from it, so the section has room for its full graphs and must not move, shrink or
  * be left out: the bar must not change left of the status text.
  */
 static void
@@ -294,20 +294,21 @@ long_status_keeps(const char *what, XImage *plain, int right, int mw)
 {
 	char text[400];
 	XImage *image;
-	int left, end;
+	int left, end, bh;
 	long n;
 
 	if (!plain || right < 0 || mw <= 0) {
 		CHECK(0, "cannot check \"%s\" with a long status text", what);
 		return;
 	}
-	m_text(text, sizeof text, (DisplayWidth(dpy, DefaultScreen(dpy)) - right - 3) / mw - 3);
+	bh = plain->height;
+	m_text(text, sizeof text, (DisplayWidth(dpy, DefaultScreen(dpy)) - right - 3 - bh) / mw - 3);
 	set_status(text);
 	pump(300);
 	steady_hash();
 	image = bar_copy();
 	n = image ? diff_extent(image, plain, &left, &end) : 0;
-	CHECK(n > 0 && left < right + 6 * mw,
+	CHECK(n > 0 && left < right + bh + 6 * mw,
 	      "the long status text for \"%s\" did not come near the section: column %d, the section ends at %d",
 	      what, n > 0 ? left : -1, right);
 	CHECK(n > 0 && left > right, "\"%s\" moved with a long status text: column %d changed, the section ends at %d",
