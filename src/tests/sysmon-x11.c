@@ -245,6 +245,77 @@ steady_hash(void)
 	return 0;
 }
 
+/* Fill buf with n "m"s, or as many as it holds. */
+static void
+m_text(char *buf, size_t size, int n)
+{
+	n = n < 0 ? 0 : (size_t)n >= size ? (int)size - 1 : n;
+	memset(buf, 'm', n);
+	buf[n] = '\0';
+}
+
+/*
+ * How wide an "m" of the status font is, in pixels: a status text ends at the
+ * right of the bar, so 40 of them start where 20 of them do, less the width of
+ * 20. Where they start is the first column that differs from base, the bar with
+ * the status text basetext, narrower than either, which is set again after.
+ */
+static int
+m_width(XImage *base, const char *basetext)
+{
+	char text[64];
+	XImage *image;
+	int i, left, right, start[2] = { -1, -1 };
+
+	for (i = 0; i < 2 && base; i++) {
+		m_text(text, sizeof text, 20 * (i + 1));
+		set_status(text);
+		steady_hash();
+		if ((image = bar_copy())) {
+			if (diff_extent(image, base, &left, &right))
+				start[i] = left;
+			XDestroyImage(image);
+		}
+	}
+	set_status(basetext);
+	return start[0] >= 0 && start[1] >= 0 ? (start[0] - start[1]) / 20 : 0;
+}
+
+/*
+ * The section stays put with a long status text: plain is the bar with the
+ * section and a short status text, the section ending at column right, and mw
+ * is how wide an "m" is. The status text then gets as many "m"s as fit with
+ * three widths of room to spare, more than the gap the section keeps from it,
+ * so the section has room for its full graphs and must not move, shrink or
+ * be left out: the bar must not change left of the status text.
+ */
+static void
+long_status_keeps(const char *what, XImage *plain, int right, int mw)
+{
+	char text[400];
+	XImage *image;
+	int left, end;
+	long n;
+
+	if (!plain || right < 0 || mw <= 0) {
+		CHECK(0, "cannot check \"%s\" with a long status text", what);
+		return;
+	}
+	m_text(text, sizeof text, (DisplayWidth(dpy, DefaultScreen(dpy)) - right - 3) / mw - 3);
+	set_status(text);
+	pump(300);
+	steady_hash();
+	image = bar_copy();
+	n = image ? diff_extent(image, plain, &left, &end) : 0;
+	CHECK(n > 0 && left < right + 6 * mw,
+	      "the long status text for \"%s\" did not come near the section: column %d, the section ends at %d",
+	      what, n > 0 ? left : -1, right);
+	CHECK(n > 0 && left > right, "\"%s\" moved with a long status text: column %d changed, the section ends at %d",
+	      what, n > 0 ? left : -1, right);
+	if (image)
+		XDestroyImage(image);
+}
+
 /* dwm still serves events: a status change is drawn, and so is changing it back. */
 static int
 responsive(const char *what)
@@ -726,10 +797,10 @@ main(int argc, char *argv[])
 	Look l_off, l_dash, l20, l80, l_two, l_one, l_nofan, l_temp47;
 	char value[300];
 	int samples[GRAPH_BARS + 1], nsamples;
-	char big[4096], medium[64], huge[200], stub[PATH_MAX], res[64];
-	XImage *off_plain, *off_medium, *off_huge, *on_img;
+	char big[4096], huge[200], stub[PATH_MAX], res[64];
+	XImage *off_plain, *off_huge, *on_img;
 	long n;
-	int left, right, width;
+	int left, right, width, mw;
 	unsigned long wrongtype[1] = { 42 };
 	unsigned short wide[8] = { 'c', 'p', 'u', '=', '4', '2' };
 	int i, status;
@@ -780,20 +851,17 @@ main(int argc, char *argv[])
 	CHECK(bar_hash() == h_off, "a value published while the section is hidden changed the bar");
 	remove_value();
 
-	/* the bar without the section, with a short, a medium and a very long status text */
-	memset(medium, 'm', 40);
-	medium[40] = '\0';
+	/* the bar without the section, with a short and a very long status text, and how wide the font is */
 	memset(huge, 'h', 120);
 	huge[120] = '\0';
 	off_plain = bar_copy();
-	set_status(medium);
-	steady_hash();
-	off_medium = bar_copy();
+	mw = m_width(off_plain, "sysmon-base");
 	set_status(huge);
 	steady_hash();
 	off_huge = bar_copy();
 	set_status("sysmon-base");
-	CHECK(off_plain && off_medium && off_huge && steady_hash() == h_off, "cannot capture the bar");
+	CHECK(off_plain && off_huge && mw > 0 && steady_hash() == h_off,
+	      "cannot capture the bar (an \"m\" %d px wide)", mw);
 
 	/* shown by the resource: the empty section is "-" and takes room from the title */
 	provide_sampler(stub);
@@ -862,15 +930,7 @@ main(int argc, char *argv[])
 	      "the section is not near the middle of the bar: columns %d-%d of %d", left, right, width);
 	CHECK(n > 0 && (left + right) / 2 >= width / 2 - 8 && (left + right) / 2 <= width / 2 + 8,
 	      "the section is not centred: columns %d-%d of %d", left, right, width);
-	if (on_img)
-		XDestroyImage(on_img);
-	set_status(medium);
-	pump(300);
-	steady_hash();
-	on_img = bar_copy();
-	n = on_img && off_medium ? diff_extent(on_img, off_medium, &left, &right) : 0;
-	CHECK(n > 0 && (left + right) / 2 >= width / 2 - 8 && (left + right) / 2 <= width / 2 + 8,
-	      "the section moved with a long status text: columns %d-%d", left, right);
+	long_status_keeps("cpu=100", n > 0 ? on_img : NULL, right, mw);
 	if (on_img)
 		XDestroyImage(on_img);
 	set_status(huge);
@@ -907,15 +967,7 @@ main(int argc, char *argv[])
 			CHECK(n > 0 && right - left > lastwidth, "\"%s\" is not wider than the section with fewer fields (%d, %d)",
 			      payloads[i], right - left, lastwidth);
 			lastwidth = right - left;
-			if (on_img)
-				XDestroyImage(on_img);
-			set_status(medium);
-			pump(300);
-			steady_hash();
-			on_img = bar_copy();
-			n = on_img && off_medium ? diff_extent(on_img, off_medium, &left, &right) : 0;
-			CHECK(n > 0 && (left + right) / 2 >= width / 2 - 8 && (left + right) / 2 <= width / 2 + 8,
-			      "\"%s\" moved with a long status text: columns %d-%d", payloads[i], left, right);
+			long_status_keeps(payloads[i], n > 0 ? on_img : NULL, right, mw);
 			if (on_img)
 				XDestroyImage(on_img);
 			set_status(huge);
@@ -1213,7 +1265,6 @@ main(int argc, char *argv[])
 
 	set_status("sysmon-base");
 	XDestroyImage(off_plain);
-	XDestroyImage(off_medium);
 	XDestroyImage(off_huge);
 	remove_value();
 	CHECK(wait_hash(h_dash, 3000), "the section did not return to \"-\" after the centring checks");
