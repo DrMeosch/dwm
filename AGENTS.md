@@ -7,12 +7,13 @@ See [README.md](README.md) for features and layout.
 
 - Build: `make` (produces `./dwm`).
 - Test: `make test` (also what CI runs, followed by `make`). Run both before finishing a change.
-- In fresh environments, ensure `jq`, `pkg-config` and the configured X11 development libraries are installed. For full X11 coverage also install Xvfb, `xdpyinfo`, `xrdb`, `xprop` and XTEST development files; check that relevant X11 and input tests did not skip.
+- In fresh environments, ensure `jq`, `pkg-config` and the configured X11 development libraries are installed. For full X11 coverage also install Xvfb, `xdpyinfo`, `xrdb`, `xprop`, `xrandr` and XTEST development files; check that relevant X11 and input tests did not skip.
 - Clean: `make clean`.
 - When compiling `src/tests/run.sh` tests outside `make test`, reuse the Makefile's `TEST_CFLAGS` and `TEST_LIBS`, including feature macros and include paths.
 
 ## Conventions
 
+- Target every pull request at `develop`; the default branch remains `master`.
 - Source lives in `src/`; the top-level `Makefile` includes `src/config.mk`.
 - Follow suckless style: tabs, C99, `-pedantic -Wall -Wextra` clean, minimal abstraction.
 - Configuration is compile-time in `src/config.h`; runtime theming goes through Xresources (`dwm.*`) and `SIGUSR2` reload.

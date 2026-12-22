@@ -750,6 +750,12 @@ test_stackpos(void)
 	m.clients = NULL;
 	arg.i = 0;
 	CHECK(stackpos(&arg) == -1, "stackpos empty clients returned %d", stackpos(&arg));
+
+	/* a selection that is hidden, and nothing else shown, leaves nothing to step through */
+	m.clients = m.sel = &hidden;
+	hidden.next = NULL;
+	arg.i = INC(1);
+	CHECK(stackpos(&arg) == -1, "stackpos without a visible client returned %d", stackpos(&arg));
 	mons = selmon = NULL;
 }
 
@@ -873,10 +879,6 @@ test_process_helpers(void)
 	pid_t parent = getparentprocess(getpid());
 
 	CHECK(parent != 0, "getparentprocess could not read the current process");
-	CHECK(isdescprocess(parent, getpid()) == parent,
-	      "isdescprocess rejected an immediate parent");
-	CHECK(isdescprocess(getpid(), parent) == 0,
-	      "isdescprocess accepted an ancestor in the wrong direction");
 	CHECK(getparentprocess((pid_t)-1) == 0,
 	      "getparentprocess accepted an invalid pid");
 #ifdef __linux__
@@ -918,6 +920,9 @@ test_terminal_lookup(void)
 	Monitor m = {0};
 	Client terminal = {.isterminal = 1, .pid = getparentprocess(getpid()), .mon = &m};
 	Client application = {.pid = getpid(), .mon = &m};
+	Client outer = {.isterminal = 1, .pid = getparentprocess(terminal.pid), .mon = &m, .next = &terminal};
+	Client child = {.isterminal = 1, .pid = getpid(), .mon = &m};
+	Client parentapp = {.pid = terminal.pid, .mon = &m};
 
 	m.clients = &terminal;
 	mons = selmon = &m;
@@ -926,6 +931,18 @@ test_terminal_lookup(void)
 	application.isterminal = 1;
 	CHECK(termforwin(&application) == NULL,
 	      "termforwin returned a terminal for a terminal client");
+	application.isterminal = 0;
+	m.clients = &child;
+	CHECK(termforwin(&parentapp) == NULL, "termforwin took a descendant for an ancestor");
+	if (outer.pid) {
+		m.clients = &outer;
+		CHECK(termforwin(&application) == &terminal,
+		      "termforwin did not prefer the terminal nearest to the application");
+		terminal.swallowing = &child;
+		CHECK(termforwin(&application) == &outer, "termforwin returned a terminal that already swallows");
+	}
+	application.pid = 0;
+	CHECK(termforwin(&application) == NULL, "termforwin found a terminal for an unknown process");
 	mons = selmon = NULL;
 }
 
@@ -986,6 +1003,29 @@ test_getdwmblockspid(void)
 	pidof_output = "4242\n";
 	CHECK(getdwmblockspid() == 0 && dwmblockspid == 4242,
 	      "a running dwmblocks gave PID %d", (int)dwmblockspid);
+}
+
+/* a PID remembered from an earlier click may belong to another program by now */
+static void
+test_stale_dwmblockspid(void)
+{
+#ifdef __linux__
+	Arg arg = {.i = 1};
+	char name[16];
+
+	/* SIGUSR1 to this process, which is not dwmblocks, would end the test */
+	pidof_output = "";
+	dwmblockspid = getpid();
+	sigdwmblocks(&arg);
+	CHECK(dwmblockspid == 0, "PID %d of another program was kept as dwmblocks", (int)dwmblockspid);
+	prctl(PR_GET_NAME, name, 0, 0, 0);
+	prctl(PR_SET_NAME, "dwmblocks", 0, 0, 0);
+	CHECK(isdwmblocks(getpid()), "isdwmblocks rejected dwmblocks");
+	prctl(PR_SET_NAME, "dwmblocks2", 0, 0, 0);
+	CHECK(!isdwmblocks(getpid()), "isdwmblocks accepted another name");
+	prctl(PR_SET_NAME, name, 0, 0, 0);
+	CHECK(!isdwmblocks((pid_t)-1), "isdwmblocks accepted an invalid PID");
+#endif
 }
 
 /* click a 1200px bar showing the given status; block 0 in clicks means no signal */
@@ -1447,6 +1487,7 @@ main(void)
 	test_xerror_filters();
 	test_selected_tag_fonts_disabled();
 	test_getdwmblockspid();
+	test_stale_dwmblockspid();
 	test_buttonpress_status();
 	test_buttonpress_sysmon();
 	if (failures)

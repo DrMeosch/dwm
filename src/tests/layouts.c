@@ -139,6 +139,20 @@ test_layouts(void)
 	      "tile master-factor adjustment has the wrong direction");
 }
 
+/* the count of stacked windows in the deck symbol, only when there are any */
+static void
+test_deck_symbol(void)
+{
+	Client c = {.bw = 2};
+	Monitor m = {.ltsymbol = "[D]", .ww = 1000, .wh = 800, .nmaster = 2, .mfact = 0.5f, .clients = &c};
+
+	deck(&m);
+	CHECK(!strcmp(m.ltsymbol, "[D]"), "deck without a stack showed '%s'", m.ltsymbol);
+	m.nmaster = 0;
+	deck(&m);
+	CHECK(!strcmp(m.ltsymbol, "D 1"), "deck with one stacked window showed '%s'", m.ltsymbol);
+}
+
 static void
 test_fact_counts(void)
 {
@@ -301,6 +315,7 @@ int
 main(void)
 {
 	test_layouts();
+	test_deck_symbol();
 	test_fact_counts();
 	test_centeredmaster_facts();
 	test_stack_geometry();
