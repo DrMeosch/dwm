@@ -27,6 +27,7 @@ prepare() {
 	echo "CPPFLAGS+=${CPPFLAGS}" >> src/config.mk
 	echo "CFLAGS+=${CFLAGS}" >> src/config.mk
 	echo "LDFLAGS+=${LDFLAGS}" >> src/config.mk
+	echo "SYSMONLIBS+=${LDFLAGS}" >> src/config.mk
 	# to use a custom config.h, place it in the package directory
 	if [[ -f ${SRCDEST}/config.h ]]; then
 		cp "${SRCDEST}/config.h" src/config.h

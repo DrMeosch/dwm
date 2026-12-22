@@ -325,6 +325,22 @@ check_fullscreen_other_tag(void)
 	      "a window opened on another tag ended fullscreen");
 	map(tile);
 	CHECK(!sized(win, 1000, 750), "a tile opened beside a fullscreen window left it fullscreen");
+
+	XClassHint hint = { "st", "St" };
+	Window term = create("terminal", 0), dialog = create("fullscreen-dialog", 1);
+	Window app = create("application", 0);
+
+	XSetClassHint(dpy, term, &hint);
+	press(XK_3, 0);
+	map(term);
+	press(XK_4, 0);
+	map(dialog); /* floating, so not swallowed */
+	press(XK_f, 0);
+	XMapWindow(dpy, app);
+	WAIT(!viewable(term));
+	pause_millis(150);
+	CHECK(!viewable(term) && sized(dialog, 1000, 750),
+	      "a window swallowed by a terminal on another tag ended fullscreen");
 }
 
 /* Replace the monitors A (left) and B (right) that x11.sh sets up with a single one. */

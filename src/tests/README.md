@@ -145,7 +145,8 @@ monitors for each fixture, as a failing one may end dwm. The `unplug-` ones need
 - `fullscreen-monitor`: a fullscreen window covers the monitor it is sent to,
   and leaving fullscreen after that and a screen change restores its own size.
 - `fullscreen-other-tag`: a window that opens on another tag leaves a fullscreen
-  one alone, while a tile that opens beside it ends its fullscreen.
+  one alone, as does one swallowed by a terminal on another tag, while a tile
+  that opens beside it ends its fullscreen.
 - `protocol-messages`: `WM_TAKE_FOCUS` carries no uninitialized data.
 - `spawn-session`: a program dwm starts leads a session of its own.
 - `unplug-sticky`: a sticky window moves to the remaining, empty monitor when

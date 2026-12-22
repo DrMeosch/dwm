@@ -589,11 +589,6 @@ attachstack(Client *c)
 void
 swallow(Client *p, Client *c)
 {
-	if (c->noswallow || c->isterminal)
-		return;
-	if (!swallowfloating && c->isfloating)
-		return;
-
 	detach(c);
 	detachstack(c);
 
@@ -1778,7 +1773,7 @@ killclient(const Arg *arg)
 void
 manage(Window w, XWindowAttributes *wa)
 {
-	Client *c, *t = NULL, *term = NULL;
+	Client *c, *s, *t = NULL, *term = NULL;
 	Window trans = None;
 	XWindowChanges wc;
 
@@ -1856,8 +1851,11 @@ manage(Window w, XWindowAttributes *wa)
 	XMoveResizeWindow(dpy, c->win, c->x + 2 * sw, c->y, c->w, c->h); /* some windows require this */
 	setclientstate(c, NormalState);
 	/* a new tile ends fullscreen where it shows up, not on other tags or monitors */
-	if (c->mon->sel && c->mon->sel->isfullscreen && !c->isfloating && ISVISIBLE(c))
-		setfullscreen(c->mon->sel, 0);
+	if (c->noswallow || (!swallowfloating && c->isfloating))
+		term = NULL;
+	s = term ? term : c; /* a swallowed window shows up in its terminal's place */
+	if (s->mon->sel && s->mon->sel->isfullscreen && !c->isfloating && ISVISIBLE(s))
+		setfullscreen(s->mon->sel, 0);
 	if (c->mon == selmon)
 		unfocus(selmon->sel, 0);
 	c->mon->sel = c;
