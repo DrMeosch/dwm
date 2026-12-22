@@ -339,7 +339,6 @@ static void loadstatuspalette(XrmDatabase db);
 static int resource_load(XrmDatabase db, char *name, enum resource_type rtype, void *dst, size_t size);
 
 static pid_t getparentprocess(pid_t p);
-static int isdescprocess(pid_t p, pid_t c);
 static Client *swallowingclient(Window w);
 static Client *termforwin(const Client *c);
 static pid_t winpid(Window w);
@@ -1638,7 +1637,7 @@ gettextprop(Window w, Atom atom, char *text, unsigned int size)
 void
 grabbuttons(Client *c, int focused)
 {
-	updatenumlockmask();
+	/* numlockmask is current: grabkeys() reads it at the start and on every MappingNotify */
 	{
 		unsigned int i, j;
 		unsigned int modifiers[] = { 0, LockMask, numlockmask, numlockmask|LockMask };
@@ -1869,6 +1868,9 @@ void
 mappingnotify(XEvent *e)
 {
 	XMappingEvent *ev = &e->xmapping;
+	unsigned int oldmask = numlockmask;
+	Monitor *m;
+	Client *c;
 
 	XRefreshKeyboardMapping(ev);
 	/* Also sent on every switch between slave keyboards, such as a physical one and
@@ -1876,6 +1878,10 @@ mappingnotify(XEvent *e)
 	 * stays open. */
 	if (ev->request != MappingPointer)
 		grabkeys();
+	if (numlockmask != oldmask)
+		for (m = mons; m; m = m->next)
+			for (c = m->clients; c; c = c->next)
+				grabbuttons(c, c == selmon->sel);
 }
 
 void
@@ -2035,6 +2041,7 @@ propertynotify(XEvent *e)
 	Client *c;
 	Window trans;
 	XPropertyEvent *ev = &e->xproperty;
+	char oldname[sizeof c->name];
 
 	if ((ev->window == root) && (ev->atom == XA_WM_NAME)) {
 		updatestatus();
@@ -2059,8 +2066,10 @@ propertynotify(XEvent *e)
 			break;
 		}
 		if (ev->atom == XA_WM_NAME || ev->atom == netatom[NetWMName]) {
+			/* clients set both properties, and some repeat them: redraw once per change */
+			strcpy(oldname, c->name);
 			updatetitle(c);
-			if (c == c->mon->sel)
+			if (c == c->mon->sel && strcmp(oldname, c->name))
 				drawbar(c->mon);
 		}
 		if (ev->atom == netatom[NetWMWindowType])
@@ -3196,13 +3205,20 @@ updateclientlist(void)
 {
 	Client *c;
 	Monitor *m;
+	Window *wins;
+	int n = 0;
 
-	XDeleteProperty(dpy, root, netatom[NetClientList]);
 	for (m = mons; m; m = m->next)
 		for (c = m->clients; c; c = c->next)
-			XChangeProperty(dpy, root, netatom[NetClientList],
-				XA_WINDOW, 32, PropModeAppend,
-				(unsigned char *) &(c->win), 1);
+			n++;
+	/* in one request, so that no reader sees a partial list */
+	wins = ecalloc(n + 1, sizeof *wins);
+	for (n = 0, m = mons; m; m = m->next)
+		for (c = m->clients; c; c = c->next)
+			wins[n++] = c->win;
+	XChangeProperty(dpy, root, netatom[NetClientList], XA_WINDOW, 32,
+		PropModeReplace, (unsigned char *)wins, n);
+	free(wins);
 }
 
 int
@@ -3604,30 +3620,22 @@ getparentprocess(pid_t p)
 	return (pid_t)v;
 }
 
-int
-isdescprocess(pid_t p, pid_t c)
-{
-	while (p != c && c != 0)
-		c = getparentprocess(c);
-
-	return (int)c;
-}
-
 Client *
 termforwin(const Client *w)
 {
 	Client *c;
 	Monitor *m;
+	pid_t pid;
 
-	if (!w->pid || w->isterminal)
+	if (w->isterminal)
 		return NULL;
 
-	for (m = mons; m; m = m->next) {
-		for (c = m->clients; c; c = c->next) {
-			if (c->isterminal && !c->swallowing && c->pid && isdescprocess(c->pid, w->pid))
-				return c;
-		}
-	}
+	/* up from the window's process, so a terminal started in another one is found first */
+	for (pid = w->pid; pid; pid = getparentprocess(pid))
+		for (m = mons; m; m = m->next)
+			for (c = m->clients; c; c = c->next)
+				if (c->isterminal && !c->swallowing && c->pid == pid)
+					return c;
 
 	return NULL;
 }

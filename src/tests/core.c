@@ -856,10 +856,6 @@ test_process_helpers(void)
 	pid_t parent = getparentprocess(getpid());
 
 	CHECK(parent != 0, "getparentprocess could not read the current process");
-	CHECK(isdescprocess(parent, getpid()) == parent,
-	      "isdescprocess rejected an immediate parent");
-	CHECK(isdescprocess(getpid(), parent) == 0,
-	      "isdescprocess accepted an ancestor in the wrong direction");
 	CHECK(getparentprocess((pid_t)-1) == 0,
 	      "getparentprocess accepted an invalid pid");
 #ifdef __linux__
@@ -901,6 +897,9 @@ test_terminal_lookup(void)
 	Monitor m = {0};
 	Client terminal = {.isterminal = 1, .pid = getparentprocess(getpid()), .mon = &m};
 	Client application = {.pid = getpid(), .mon = &m};
+	Client outer = {.isterminal = 1, .pid = getparentprocess(terminal.pid), .mon = &m, .next = &terminal};
+	Client child = {.isterminal = 1, .pid = getpid(), .mon = &m};
+	Client parentapp = {.pid = terminal.pid, .mon = &m};
 
 	m.clients = &terminal;
 	mons = selmon = &m;
@@ -909,6 +908,18 @@ test_terminal_lookup(void)
 	application.isterminal = 1;
 	CHECK(termforwin(&application) == NULL,
 	      "termforwin returned a terminal for a terminal client");
+	application.isterminal = 0;
+	m.clients = &child;
+	CHECK(termforwin(&parentapp) == NULL, "termforwin took a descendant for an ancestor");
+	if (outer.pid) {
+		m.clients = &outer;
+		CHECK(termforwin(&application) == &terminal,
+		      "termforwin did not prefer the terminal nearest to the application");
+		terminal.swallowing = &child;
+		CHECK(termforwin(&application) == &outer, "termforwin returned a terminal that already swallows");
+	}
+	application.pid = 0;
+	CHECK(termforwin(&application) == NULL, "termforwin found a terminal for an unknown process");
 	mons = selmon = NULL;
 }
 
