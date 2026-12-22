@@ -431,7 +431,11 @@ check_spawn_session(void)
 	long pid = 0, sid = 0;
 	FILE *fp;
 	int i;
+	Window ready = create("ready", 0);
 
+	/* dwm names itself before it grabs its keys: a managed window shows that it has them */
+	map(ready);
+	WAIT(listed(&ready, 1));
 	press(XK_Return, 0);
 	for (i = 0; path && i < 100 && !sid; i++) {
 		if ((fp = fopen(path, "r"))) {
