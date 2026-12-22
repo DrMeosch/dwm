@@ -1,7 +1,7 @@
 # Regression checks
 
 From the repository root, run `make test` with GCC or Clang in C99 mode,
-`pkg-config`, the development headers and libraries configured in
+`jq`, `pkg-config`, the development headers and libraries configured in
 [`config.mk`](../config.mk), and the system math library. The test target
 compiles temporary executables from the production sources. It covers layout
 geometry and gap branches, including exact bottom-stack and centered-floating
@@ -16,10 +16,13 @@ one monitor, restoring both per-tag layout slots and master settings with either
 layout selected, refusing scratchpad-only tag views, spawning a missing scratchpad
 with empty or unrelated client lists using a spawn stub, reading the parent of a process from
 `/proc/<pid>/stat` for swallowing when the process names itself with spaces
-and parentheses, preferring the terminal nearest to the application, rejecting Xresources strings that exceed
-their buffer, keeping the selected-tag font set disabled for an empty or NULL
-`selfontweight`, filtering status bytes 1-31 while preserving all other non-NUL
-bytes, including in-place filtering, parsing, measuring and click mapping of
+and parentheses, preferring the terminal nearest to the application, loading
+Xresources string, integer and float values while ignoring missing or non-String
+resources and rejecting strings without room for their NUL terminator (including
+zero-sized destinations), keeping the selected-tag font set disabled for an empty
+or NULL `selfontweight`, filtering status bytes 1-31 while preserving all other
+non-NUL bytes,
+including in-place filtering, parsing, measuring and click mapping of
 status2d codes with every truncated, malformed or out-of-range form falling back to plain text,
 including malformed, adjacent and truncated codes in the same status,
 plus palette loading that accepts only exactly `#rrggbb`, status block mapping
@@ -55,7 +58,10 @@ repeatedly and checks focus; a terminal stub prevents accidental desktop launche
 if scratchpad lookup fails. If the files are unavailable, this input regression
 check is reported as skipped. A separate Xlib check unmaps, remaps and destroys
 tiled clients, checking that removal updates the client list, focus and remaining
-window geometry, including when the last client is removed. With the XTEST files and `pidof`, and
+window geometry, including when the last client is removed. It also verifies
+that an `ibcalpha-ibc-IbcTws` window inherits the current tag and focus, accepts
+a floating resize, and leaves no client or focus behind when destroyed. It does
+not exercise removal of a swallowed client. With the XTEST files and `pidof`, and
 no real dwmblocks running, a fake `dwmblocks` logs the signals it receives
 while XTEST clicks the status of the bar: each click must reach the block under
 the pointer, pixel-exact against the drawn status, including when the status
@@ -180,11 +186,12 @@ and layout. The check reads the opacity CARDINAL on both live bars and the
 reopened switcher after each ordinary reload, including the transition from an
 80% switcher with default bars to 90% on all three windows.
 
-The navigation check checks panel placement, row counts, recent-first navigation
-and wrapping, and visible and hidden activation against the [Ctrl+Esc entry in
-`dwm(1)`](../dwm.1). It measures row counts against the one-window panel for
-shown, hidden scratchpad-only, and hidden mixed-tag scratchpads. Highlight
-pixels are checked as j and k wrap while the original client retains focus.
+The navigation check verifies panel placement, row counts, highlight order and
+wrapping, and visible and hidden activation. It measures row counts against the
+one-window panel for shown, hidden scratchpad-only, and hidden mixed-tag
+scratchpads. See the [Ctrl+Esc entry in `dwm(1)`](../dwm.1) for controls.
+Highlight pixels are checked as j and k wrap while the original client retains
+focus.
 The step check first verifies that dwm holds no root grab for Ctrl+Tab or
 Ctrl+Shift+Esc and that both reach the focused client. It then enables Esc
 auto-repeat and observes a repeat at the focused client before opening the
@@ -236,12 +243,14 @@ the step and slave-switch checks with Tab on its own single-head Xvfb. It must
 open, step, wrap, commit, and cancel with Ctrl+Shift+Tab and with Escape, while
 Ctrl+Esc and Ctrl+Shift+Tab stay unreserved and reach the focused client.
 
-Xvfb's heads overlap, so this is not proof of pointer crossing or side-by-side
-placement. On an isolated X server with Xinerama head 0 to the left of head 1,
-start with the pointer on head 0 and run `input switcher` against a `DWM_TEST`
-build. The same check distinguishes motion in the same root-window gap from
-crossing between heads, then reopens on the newly selected monitor. Moving
-from A's root gap into B's top bar with the panel closed must leave A selected.
+Xvfb's overlapping heads leave the side-by-side checks unexercised. Build the
+`DWM_TEST` dwm and `input` binaries using the compiler commands in
+[`x11.sh`](x11.sh). Use the script's terminal stub and start the test dwm on a
+fresh, isolated X server with exactly two Xinerama heads, head 0 to the left of
+head 1, and the pointer on head 0. Run `input switcher` on that display. The
+check distinguishes motion in the same root-window gap from crossing between
+heads, then reopens on the newly selected monitor. Moving from A's root gap
+into B's top bar with the panel closed must leave A selected.
 With the panel open, crossing directly between the two top bars in either
 direction must close it before Ctrl is released. A queued crossing from a
 client on A into B's root gap and back to A must cancel without activating a

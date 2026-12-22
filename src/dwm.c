@@ -2360,8 +2360,9 @@ sendevent(Client *c, Atom proto)
 	int n;
 	Atom *protocols;
 	int exists = 0;
-	XEvent ev = {0}; /* sent to the client as a whole */
+	XEvent ev; /* sent to the client as a whole */
 
+	memset(&ev, 0, sizeof ev);
 	if (XGetWMProtocols(dpy, c->win, &protocols, &n)) {
 		while (!exists && n--)
 			exists = protocols[n] == proto;
@@ -3902,35 +3903,27 @@ updateborderwidth(void)
 int
 resource_load(XrmDatabase db, char *name, enum resource_type rtype, void *dst, size_t size)
 {
-	char *sdst = NULL;
-	int *idst = NULL;
-	float *fdst = NULL;
-
-	sdst = dst;
-	idst = dst;
-	fdst = dst;
-
-	char fullname[256];
-	char *type;
+	char fullname[256], *type;
 	XrmValue ret;
+	size_t len;
 
-	snprintf(fullname, sizeof(fullname), "%s.%s", "dwm", name);
-	fullname[sizeof(fullname) - 1] = '\0';
-
+	snprintf(fullname, sizeof fullname, "dwm.%s", name);
 	if (!XrmGetResource(db, fullname, "*", &type, &ret)
 	|| !ret.addr || strncmp("String", type, 64))
 		return 0;
+
 	switch (rtype) {
 	case STRING:
-		if (strlen(ret.addr) >= size)
+		len = strlen(ret.addr);
+		if (len >= size)
 			return 0;
-		memcpy(sdst, ret.addr, strlen(ret.addr) + 1);
+		memcpy(dst, ret.addr, len + 1);
 		break;
 	case INTEGER:
-		*idst = strtoul(ret.addr, NULL, 10);
+		*(int *)dst = strtoul(ret.addr, NULL, 10);
 		break;
 	case FLOAT:
-		*fdst = strtof(ret.addr, NULL);
+		*(float *)dst = strtof(ret.addr, NULL);
 		break;
 	}
 	return 1;
