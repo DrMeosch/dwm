@@ -750,6 +750,12 @@ test_stackpos(void)
 	m.clients = NULL;
 	arg.i = 0;
 	CHECK(stackpos(&arg) == -1, "stackpos empty clients returned %d", stackpos(&arg));
+
+	/* a selection that is hidden, and nothing else shown, leaves nothing to step through */
+	m.clients = m.sel = &hidden;
+	hidden.next = NULL;
+	arg.i = INC(1);
+	CHECK(stackpos(&arg) == -1, "stackpos without a visible client returned %d", stackpos(&arg));
 	mons = selmon = NULL;
 }
 

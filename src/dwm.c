@@ -257,6 +257,7 @@ static void pushstack(const Arg *arg);
 static void quit(const Arg *arg);
 static Monitor *pointtomon(int x, int y);
 static void raiseclient(Client *c);
+static void refitfullscreen(Client *c);
 static Monitor *recttomon(int x, int y, int w, int h);
 static void resize(Client *c, int x, int y, int w, int h, int interact);
 static void resizeclient(Client *c, int x, int y, int w, int h);
@@ -642,6 +643,7 @@ unswallow(Client *c)
 	setclientstate(c, NormalState);
 	focus(NULL);
 	arrange(c->mon);
+	updateclientlist();
 }
 
 int
@@ -761,6 +763,7 @@ cleanupmon(Monitor *mon)
 		rootmotionmon = NULL;
 	XUnmapWindow(dpy, mon->barwin);
 	XDestroyWindow(dpy, mon->barwin);
+	free(mon->pertag);
 	free(mon);
 }
 
@@ -827,7 +830,7 @@ configurenotify(XEvent *e)
 			for (m = mons; m; m = m->next) {
 				for (c = m->clients; c; c = c->next)
 					if (c->isfullscreen)
-						resizeclient(c, m->mx, m->my, m->mw, m->mh);
+						refitfullscreen(c);
 				XMoveResizeWindow(dpy, m->barwin, m->wx, m->by, m->ww, bh);
 			}
 			focus(NULL);
@@ -1430,7 +1433,7 @@ static void
 focusclient(Client *c, int setinput)
 {
 	if (!c || !ISVISIBLE(c)) {
-		for (c = selmon->stack; c && (!ISVISIBLE(c) || (c->issticky && !selmon->sel->issticky)); c = c->snext);
+		for (c = selmon->stack; c && (!ISVISIBLE(c) || (c->issticky && !(selmon->sel && selmon->sel->issticky))); c = c->snext);
 
 		if (!c) /* No windows found; check for available stickies */
 			for (c = selmon->stack; c && !ISVISIBLE(c); c = c->snext);
@@ -1852,8 +1855,9 @@ manage(Window w, XWindowAttributes *wa)
 		(unsigned char *) &(c->win), 1);
 	XMoveResizeWindow(dpy, c->win, c->x + 2 * sw, c->y, c->w, c->h); /* some windows require this */
 	setclientstate(c, NormalState);
-	if(selmon->sel && selmon->sel->isfullscreen && !c->isfloating)
-		setfullscreen(selmon->sel, 0);
+	/* a new tile ends fullscreen where it shows up, not on other tags or monitors */
+	if (c->mon->sel && c->mon->sel->isfullscreen && !c->isfloating && ISVISIBLE(c))
+		setfullscreen(c->mon->sel, 0);
 	if (c->mon == selmon)
 		unfocus(selmon->sel, 0);
 	c->mon->sel = c;
@@ -1892,7 +1896,8 @@ maprequest(XEvent *e)
 
 	if (!XGetWindowAttributes(dpy, ev->window, &wa) || wa.override_redirect)
 		return;
-	if (!wintoclient(ev->window))
+	/* a swallowed terminal stays hidden until its application is gone */
+	if (!wintoclient(ev->window) && !swallowingclient(ev->window))
 		manage(ev->window, &wa);
 }
 
@@ -1955,8 +1960,10 @@ movemouse(const Arg *arg)
 	if (XGrabPointer(dpy, root, False, MOUSEMASK, GrabModeAsync, GrabModeAsync,
 		None, cursor[CurMove]->cursor, CurrentTime) != GrabSuccess)
 		return;
-	if (!getrootptr(&x, &y))
+	if (!getrootptr(&x, &y)) {
+		XUngrabPointer(dpy, CurrentTime);
 		return;
+	}
 	do {
 		XMaskEvent(dpy, MOUSEMASK|ExposureMask|SubstructureRedirectMask, &ev);
 		switch(ev.type) {
@@ -2129,6 +2136,19 @@ resizeclient(Client *c, int x, int y, int w, int h)
 	XConfigureWindow(dpy, c->win, CWX|CWY|CWWidth|CWHeight|CWBorderWidth, &wc);
 	configure(c);
 	XSync(dpy, False);
+}
+
+/* Cover the monitor c is on now, keeping the geometry it returns to after fullscreen. */
+void
+refitfullscreen(Client *c)
+{
+	int x = c->oldx, y = c->oldy, w = c->oldw, h = c->oldh;
+
+	resizeclient(c, c->mon->mx, c->mon->my, c->mon->mw, c->mon->mh);
+	c->oldx = x;
+	c->oldy = y;
+	c->oldw = w;
+	c->oldh = h;
 }
 
 static void
@@ -2317,9 +2337,11 @@ sendmon(Client *c, Monitor *m)
 	detach(c);
 	detachstack(c);
 	c->mon = m;
-	c->tags = m->tagset[m->seltags]; /* assign tags of target monitor */
+	c->tags = m->tagset[m->seltags] & ~SPTAGMASK; /* assign tags of target monitor */
 	attach(c);
 	attachstack(c);
+	if (c->isfullscreen)
+		refitfullscreen(c);
 	setclienttagprop(c);
 	focus(NULL);
 	arrange(NULL);
@@ -2439,7 +2461,7 @@ stackpos(const Arg *arg) {
 		if(arg->i == PREVSEL)
 			return i;
 		for(n = i; c; n += ISVISIBLE(c) ? 1 : 0, c = c->next);
-		return MOD(i + GETINC(arg->i), n);
+		return n ? MOD(i + GETINC(arg->i), n) : -1; /* no window is visible */
 	}
 	else if(arg->i < 0) {
 		for(i = 0, c = selmon->clients; c; i += ISVISIBLE(c) ? 1 : 0, c = c->next);
@@ -2953,9 +2975,14 @@ void
 tag(const Arg *arg)
 {
 	Client *c;
-	if (selmon->sel && arg->ui & TAGMASK) {
+	unsigned int newtags = arg->ui & TAGMASK;
+
+	/* "every tag" does not make a window a scratchpad */
+	if (newtags & ~SPTAGMASK)
+		newtags &= ~SPTAGMASK;
+	if (selmon->sel && newtags) {
 		c = selmon->sel;
-		selmon->sel->tags = arg->ui & TAGMASK;
+		c->tags = newtags;
 		setclienttagprop(c);
 		focus(NULL);
 		arrange(selmon);
@@ -3006,6 +3033,7 @@ togglesticky(const Arg *arg)
 	if (!selmon->sel)
 		return;
 	selmon->sel->issticky = !selmon->sel->issticky;
+	focus(NULL); /* it may be hidden now */
 	arrange(selmon);
 }
 
@@ -3227,11 +3255,14 @@ updategeom(void)
 	int dirty = 0;
 
 #ifdef XINERAMA
-	if (XineramaIsActive(dpy)) {
-		int i, j, n, nn;
+	int nn = 0;
+	XineramaScreenInfo *info = XineramaIsActive(dpy) ? XineramaQueryScreens(dpy, &nn) : NULL;
+
+	/* the last output can go between the two requests: never end up without a monitor */
+	if (info && nn > 0) {
+		int i, j, n;
 		Client *c;
 		Monitor *m;
-		XineramaScreenInfo *info = XineramaQueryScreens(dpy, &nn);
 		XineramaScreenInfo *unique = NULL;
 
 		for (n = 0, m = mons; m; m = m->next, n++);
@@ -3285,6 +3316,10 @@ updategeom(void)
 	} else
 #endif /* XINERAMA */
 	{ /* default monitor setup */
+#ifdef XINERAMA
+		if (info)
+			XFree(info);
+#endif /* XINERAMA */
 		if (!mons)
 			mons = createmon();
 		if (mons->mw != sw || mons->mh != sh) {

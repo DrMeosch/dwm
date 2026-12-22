@@ -8,7 +8,7 @@ geometry and gap branches, including exact bottom-stack and centered-floating
 master geometry in portrait and landscape with a floating client, core
 monitor/client state helpers (including
 stack positions for previous selection, increments with wrapping, hidden and sticky
-clients, missing selections and empty lists; monitor traversal in both directions
+clients, missing or hidden selections and empty lists; monitor traversal in both directions
 and wrapping with one, two and three monitors, removing the first, middle,
 last and only monitor and unmapping then destroying its bar,
 showing all monitors before arranging them, and restacking only when arranging
@@ -16,7 +16,7 @@ one monitor, restoring both per-tag layout slots and master settings with either
 layout selected, refusing scratchpad-only tag views, spawning a missing scratchpad
 with empty or unrelated client lists using a spawn stub, reading the parent of a process from
 `/proc/<pid>/stat` for swallowing when the process names itself with spaces
-and parentheses, rejecting Xresources strings that exceed
+and parentheses, preferring the terminal nearest to the application, rejecting Xresources strings that exceed
 their buffer, keeping the selected-tag font set disabled for an empty or NULL
 `selfontweight`, filtering status bytes 1-31 while preserving all other non-NUL
 bytes, including in-place filtering, parsing, measuring and click mapping of
@@ -25,12 +25,13 @@ including malformed, adjacent and truncated codes in the same status,
 plus palette loading that accepts only exactly `#rrggbb`, status block mapping
 with unmarked text, consecutive markers, UTF-8 and an empty status, and finding
 the dwmblocks PID without parsing anything when `pidof` fails or prints nothing,
+never signalling a remembered PID that no longer is dwmblocks,
 and `buttonpress()` signalling the block under a status click, including a
 status wider than the bar and the exact first and last pixel of each block, all
 without X11, XTEST or `pidof`),
 tag shifting in both directions, including multi-tag views, scratchpad clients,
 views with no clients and multi-step shifts; shifttag also checks all clients,
-includes scratchpad tags and does nothing when no client matches,
+never moves a window onto a scratchpad tag and does nothing when no client matches,
 UTF-8 decoding and drawing API guards, utility error behavior, and
 build/configuration/manpage contracts, including the `selfontweight` selected-tag
 font set, the PKGBUILD source and
@@ -54,8 +55,7 @@ repeatedly and checks focus; a terminal stub prevents accidental desktop launche
 if scratchpad lookup fails. If the files are unavailable, this input regression
 check is reported as skipped. A separate Xlib check unmaps, remaps and destroys
 tiled clients, checking that removal updates the client list, focus and remaining
-window geometry, including when the last client is removed. It does not exercise
-removal of a swallowed client. With the XTEST files and `pidof`, and
+window geometry, including when the last client is removed. With the XTEST files and `pidof`, and
 no real dwmblocks running, a fake `dwmblocks` logs the signals it receives
 while XTEST clicks the status of the bar: each click must reach the block under
 the pointer, pixel-exact against the drawn status, including when the status
@@ -126,6 +126,33 @@ UTF-8 `_NET_WM_NAME`; without any UTF-8 locale it skips `titles` and says so.
 - `size-hints`: live minimum, maximum, base, increment and aspect hints
   constrain a floating client, and replacing or deleting `WM_NORMAL_HINTS`
   removes the old constraints.
+
+The robustness checks (`robustness.c`, with XTEST) start a fresh dwm on two
+monitors for each fixture, as a failing one may end dwm. The `unplug-` ones need
+`xrandr`, which sets up two side-by-side RandR monitors in Xvfb and removes them:
+
+- `size-hints`: increments, aspects, minimum and base sizes that would lead to
+  a size of zero, or one that is zero in 16 bits, leave dwm running.
+- `sticky-release`: a window that stops being sticky on another tag is hidden
+  and loses the input focus, and stepping through the empty tag is harmless.
+- `sticky-monitor`: a monitor whose only window is a sticky one sent there can
+  be selected, and focuses it.
+- `swallow-list`: `_NET_CLIENT_LIST` names the terminal again after the
+  application that replaced it is gone, and a swallowed terminal that maps
+  itself is not managed a second time.
+- `scratchpad-tags`: moving a window on from the last tag, giving it every tag
+  or sending it to a monitor that shows every tag gives it no scratchpad tag.
+- `fullscreen-monitor`: a fullscreen window covers the monitor it is sent to,
+  and leaving fullscreen after that and a screen change restores its own size.
+- `fullscreen-other-tag`: a window that opens on another tag leaves a fullscreen
+  one alone, while a tile that opens beside it ends its fullscreen.
+- `protocol-messages`: `WM_TAKE_FOCUS` carries no uninitialized data.
+- `spawn-session`: a program dwm starts leads a session of its own.
+- `unplug-sticky`: a sticky window moves to the remaining, empty monitor when
+  its own is removed, and is focused there.
+- `unplug-swallowed`: an application stays managed when its monitor is removed
+  and then the terminal hidden behind it exits. The use after free this once
+  was shows reliably only in a build with `-fsanitize=address`.
 
 The XTEST switcher checks use a private Xvfb with two different-sized Xinerama
 heads. The appearance check opens the panel with a synthetic Xresources palette,

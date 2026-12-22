@@ -34,24 +34,23 @@ shifttag(const Arg *arg)
 	Arg a;
 	Client *c;
 	unsigned int tagmask = 0;
-	int i = arg->i;
+	int n = LENGTH(tags);
 	int count = 0;
-	int nextseltags, curseltags = selmon->tagset[selmon->seltags];
+	unsigned int nextseltags = selmon->tagset[selmon->seltags] & ~SPTAGMASK;
 
 	for (c = selmon->clients; c; c = c->next)
 		tagmask |= c->tags;
 
 	do {
-		if(i > 0) // left circular shift
-			nextseltags = (curseltags << i) | (curseltags >> (LENGTH(tags) - i));
-
-		else // right circular shift
-			nextseltags = (curseltags >> - i) | (curseltags << (LENGTH(tags) + i));
-		i += arg->i;
+		if (arg->i > 0) /* left circular shift */
+			nextseltags = (nextseltags << arg->i) | (nextseltags >> (n - arg->i));
+		else /* right circular shift */
+			nextseltags = (nextseltags >> -arg->i) | (nextseltags << (n + arg->i));
+		nextseltags &= (1U << n) - 1; /* the next bits are the scratchpads */
 	} while (!(nextseltags & tagmask) && ++count < 10);
 
 	if (count < 10) {
-		a.i = nextseltags;
+		a.ui = nextseltags;
 		tag(&a);
 	}
 }
