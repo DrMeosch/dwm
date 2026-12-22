@@ -20,6 +20,9 @@
  *
  * To understand everything else, start reading main().
  */
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE /* POSIX_SPAWN_SETSID */
+#endif
 #include <ctype.h>
 #include <errno.h>
 #include <limits.h>
@@ -254,6 +257,7 @@ static void pushstack(const Arg *arg);
 static void quit(const Arg *arg);
 static Monitor *pointtomon(int x, int y);
 static void raiseclient(Client *c);
+static void refitfullscreen(Client *c);
 static Monitor *recttomon(int x, int y, int w, int h);
 static void resize(Client *c, int x, int y, int w, int h, int interact);
 static void resizeclient(Client *c, int x, int y, int w, int h);
@@ -282,6 +286,7 @@ static void showhide(Client *c);
 static void sigchld(int unused);
 #ifndef __OpenBSD__
 static int getdwmblockspid();
+static int isdwmblocks(pid_t pid);
 static void sigdwmblocks(const Arg *arg);
 static int statusblocksig(int x, int evx);
 #endif
@@ -335,7 +340,6 @@ static void loadstatuspalette(XrmDatabase db);
 static int resource_load(XrmDatabase db, char *name, enum resource_type rtype, void *dst, size_t size);
 
 static pid_t getparentprocess(pid_t p);
-static int isdescprocess(pid_t p, pid_t c);
 static Client *swallowingclient(Window w);
 static Client *termforwin(const Client *c);
 static pid_t winpid(Window w);
@@ -379,8 +383,8 @@ static int sysmonpublished = -1; /* showsysmon as last published to the sampler 
 static int configuredshowsysmon = -1;
 static int configuredsmartgaps = -1;
 static int lightbar;
-static int restart = 0;
-static int running = 1;
+static volatile sig_atomic_t restart = 0; /* also set by signal handlers */
+static volatile sig_atomic_t running = 1;
 static Cur *cursor[CurLast];
 static Clr **scheme;
 static Display *dpy;
@@ -518,9 +522,9 @@ applysizehints(Client *c, int *x, int *y, int *w, int *h, int interact)
 		/* adjust for aspect limits */
 		if (c->mina > 0 && c->maxa > 0) {
 			if (c->maxa < (float)*w / *h)
-				*w = *h * c->maxa + 0.5;
+				*w = MIN(*h * c->maxa + 0.5, USHRT_MAX);
 			else if (c->mina < (float)*h / *w)
-				*h = *w * c->mina + 0.5;
+				*h = MIN(*w * c->mina + 0.5, USHRT_MAX);
 		}
 		if (baseismin) { /* increment calculation requires this */
 			*w -= c->basew;
@@ -538,6 +542,9 @@ applysizehints(Client *c, int *x, int *y, int *w, int *h, int interact)
 			*w = MIN(*w, c->maxw);
 		if (c->maxh)
 			*h = MIN(*h, c->maxh);
+		/* X sizes are 16-bit and not 0: hints that lead elsewhere end in a fatal BadValue */
+		*w = MIN(MAX(*w, 1), USHRT_MAX);
+		*h = MIN(MAX(*h, 1), USHRT_MAX);
 	}
 	return *x != c->x || *y != c->y || *w != c->w || *h != c->h;
 }
@@ -582,11 +589,6 @@ attachstack(Client *c)
 void
 swallow(Client *p, Client *c)
 {
-	if (c->noswallow || c->isterminal)
-		return;
-	if (!swallowfloating && c->isfloating)
-		return;
-
 	detach(c);
 	detachstack(c);
 
@@ -636,6 +638,7 @@ unswallow(Client *c)
 	setclientstate(c, NormalState);
 	focus(NULL);
 	arrange(c->mon);
+	updateclientlist();
 }
 
 int
@@ -755,6 +758,7 @@ cleanupmon(Monitor *mon)
 		rootmotionmon = NULL;
 	XUnmapWindow(dpy, mon->barwin);
 	XDestroyWindow(dpy, mon->barwin);
+	free(mon->pertag);
 	free(mon);
 }
 
@@ -821,7 +825,7 @@ configurenotify(XEvent *e)
 			for (m = mons; m; m = m->next) {
 				for (c = m->clients; c; c = c->next)
 					if (c->isfullscreen)
-						resizeclient(c, m->mx, m->my, m->mw, m->mh);
+						refitfullscreen(c);
 				XMoveResizeWindow(dpy, m->barwin, m->wx, m->by, m->ww, bh);
 			}
 			focus(NULL);
@@ -1424,7 +1428,7 @@ static void
 focusclient(Client *c, int setinput)
 {
 	if (!c || !ISVISIBLE(c)) {
-		for (c = selmon->stack; c && (!ISVISIBLE(c) || (c->issticky && !selmon->sel->issticky)); c = c->snext);
+		for (c = selmon->stack; c && (!ISVISIBLE(c) || (c->issticky && !(selmon->sel && selmon->sel->issticky))); c = c->snext);
 
 		if (!c) /* No windows found; check for available stickies */
 			for (c = selmon->stack; c && !ISVISIBLE(c); c = c->snext);
@@ -1550,6 +1554,27 @@ getdwmblockspid()
 	dwmblockspid = pid;
 	return pid != 0 ? 0 : -1;
 }
+
+/* Whether pid still is dwmblocks: a reused PID must not get SIGUSR1, which ends most programs. */
+int
+isdwmblocks(pid_t pid)
+{
+#ifdef __linux__
+	char buf[32] = "";
+	FILE *fp;
+
+	snprintf(buf, sizeof buf, "/proc/%ld/comm", (long)pid);
+	if (!(fp = fopen(buf, "r")))
+		return 0;
+	if (!fgets(buf, sizeof buf, fp))
+		buf[0] = '\0';
+	fclose(fp);
+	return !strcmp(buf, "dwmblocks\n");
+#else
+	(void)pid;
+	return 1;
+#endif
+}
 #endif
 
 int
@@ -1590,8 +1615,12 @@ gettextprop(Window w, Atom atom, char *text, unsigned int size)
 	if (!text || size == 0)
 		return 0;
 	text[0] = '\0';
-	if (!XGetTextProperty(dpy, w, &name, atom) || !name.nitems)
+	if (!XGetTextProperty(dpy, w, &name, atom))
 		return 0;
+	if (!name.nitems) {
+		XFree(name.value);
+		return 0;
+	}
 	if (name.encoding == XA_STRING) {
 		strncpy(text, (char *)name.value, size - 1);
 	} else if (XmbTextPropertyToTextList(dpy, &name, &list, &n) >= Success && n > 0 && *list) {
@@ -1606,7 +1635,7 @@ gettextprop(Window w, Atom atom, char *text, unsigned int size)
 void
 grabbuttons(Client *c, int focused)
 {
-	updatenumlockmask();
+	/* numlockmask is current: grabkeys() reads it at the start and on every MappingNotify */
 	{
 		unsigned int i, j;
 		unsigned int modifiers[] = { 0, LockMask, numlockmask, numlockmask|LockMask };
@@ -1744,7 +1773,7 @@ killclient(const Arg *arg)
 void
 manage(Window w, XWindowAttributes *wa)
 {
-	Client *c, *t = NULL, *term = NULL;
+	Client *c, *s, *t = NULL, *term = NULL;
 	Window trans = None;
 	XWindowChanges wc;
 
@@ -1821,8 +1850,12 @@ manage(Window w, XWindowAttributes *wa)
 		(unsigned char *) &(c->win), 1);
 	XMoveResizeWindow(dpy, c->win, c->x + 2 * sw, c->y, c->w, c->h); /* some windows require this */
 	setclientstate(c, NormalState);
-	if(selmon->sel && selmon->sel->isfullscreen && !c->isfloating)
-		setfullscreen(selmon->sel, 0);
+	/* a new tile ends fullscreen where it shows up, not on other tags or monitors */
+	if (c->noswallow || (!swallowfloating && c->isfloating))
+		term = NULL;
+	s = term ? term : c; /* a swallowed window shows up in its terminal's place */
+	if (s->mon->sel && s->mon->sel->isfullscreen && !c->isfloating && ISVISIBLE(s))
+		setfullscreen(s->mon->sel, 0);
 	if (c->mon == selmon)
 		unfocus(selmon->sel, 0);
 	c->mon->sel = c;
@@ -1837,6 +1870,9 @@ void
 mappingnotify(XEvent *e)
 {
 	XMappingEvent *ev = &e->xmapping;
+	unsigned int oldmask = numlockmask;
+	Monitor *m;
+	Client *c;
 
 	XRefreshKeyboardMapping(ev);
 	/* Also sent on every switch between slave keyboards, such as a physical one and
@@ -1844,6 +1880,10 @@ mappingnotify(XEvent *e)
 	 * stays open. */
 	if (ev->request != MappingPointer)
 		grabkeys();
+	if (numlockmask != oldmask)
+		for (m = mons; m; m = m->next)
+			for (c = m->clients; c; c = c->next)
+				grabbuttons(c, c == selmon->sel);
 }
 
 void
@@ -1854,7 +1894,8 @@ maprequest(XEvent *e)
 
 	if (!XGetWindowAttributes(dpy, ev->window, &wa) || wa.override_redirect)
 		return;
-	if (!wintoclient(ev->window))
+	/* a swallowed terminal stays hidden until its application is gone */
+	if (!wintoclient(ev->window) && !swallowingclient(ev->window))
 		manage(ev->window, &wa);
 }
 
@@ -1917,8 +1958,10 @@ movemouse(const Arg *arg)
 	if (XGrabPointer(dpy, root, False, MOUSEMASK, GrabModeAsync, GrabModeAsync,
 		None, cursor[CurMove]->cursor, CurrentTime) != GrabSuccess)
 		return;
-	if (!getrootptr(&x, &y))
+	if (!getrootptr(&x, &y)) {
+		XUngrabPointer(dpy, CurrentTime);
 		return;
+	}
 	do {
 		XMaskEvent(dpy, MOUSEMASK|ExposureMask|SubstructureRedirectMask, &ev);
 		switch(ev.type) {
@@ -2003,6 +2046,7 @@ propertynotify(XEvent *e)
 	Client *c;
 	Window trans;
 	XPropertyEvent *ev = &e->xproperty;
+	char oldname[sizeof c->name];
 
 	if ((ev->window == root) && (ev->atom == XA_WM_NAME)) {
 		updatestatus();
@@ -2027,8 +2071,10 @@ propertynotify(XEvent *e)
 			break;
 		}
 		if (ev->atom == XA_WM_NAME || ev->atom == netatom[NetWMName]) {
+			/* clients set both properties, and some repeat them: redraw once per change */
+			strcpy(oldname, c->name);
 			updatetitle(c);
-			if (c == c->mon->sel)
+			if (c == c->mon->sel && strcmp(oldname, c->name))
 				drawbar(c->mon);
 		}
 		if (ev->atom == netatom[NetWMWindowType])
@@ -2088,6 +2134,19 @@ resizeclient(Client *c, int x, int y, int w, int h)
 	XConfigureWindow(dpy, c->win, CWX|CWY|CWWidth|CWHeight|CWBorderWidth, &wc);
 	configure(c);
 	XSync(dpy, False);
+}
+
+/* Cover the monitor c is on now, keeping the geometry it returns to after fullscreen. */
+void
+refitfullscreen(Client *c)
+{
+	int x = c->oldx, y = c->oldy, w = c->oldw, h = c->oldh;
+
+	resizeclient(c, c->mon->mx, c->mon->my, c->mon->mw, c->mon->mh);
+	c->oldx = x;
+	c->oldy = y;
+	c->oldw = w;
+	c->oldh = h;
 }
 
 static void
@@ -2276,9 +2335,11 @@ sendmon(Client *c, Monitor *m)
 	detach(c);
 	detachstack(c);
 	c->mon = m;
-	c->tags = m->tagset[m->seltags]; /* assign tags of target monitor */
+	c->tags = m->tagset[m->seltags] & ~SPTAGMASK; /* assign tags of target monitor */
 	attach(c);
 	attachstack(c);
+	if (c->isfullscreen)
+		refitfullscreen(c);
 	setclienttagprop(c);
 	focus(NULL);
 	arrange(NULL);
@@ -2299,7 +2360,7 @@ sendevent(Client *c, Atom proto)
 	int n;
 	Atom *protocols;
 	int exists = 0;
-	XEvent ev;
+	XEvent ev = {0}; /* sent to the client as a whole */
 
 	if (XGetWMProtocols(dpy, c->win, &protocols, &n)) {
 		while (!exists && n--)
@@ -2398,7 +2459,7 @@ stackpos(const Arg *arg) {
 		if(arg->i == PREVSEL)
 			return i;
 		for(n = i; c; n += ISVISIBLE(c) ? 1 : 0, c = c->next);
-		return MOD(i + GETINC(arg->i), n);
+		return n ? MOD(i + GETINC(arg->i), n) : -1; /* no window is visible */
 	}
 	else if(arg->i < 0) {
 		for(i = 0, c = selmon->clients; c; i += ISVISIBLE(c) ? 1 : 0, c = c->next);
@@ -2601,7 +2662,7 @@ sigdwmblocks(const Arg *arg)
 {
 	union sigval sv;
 	sv.sival_int = 0 | (dwmblockssig << 8) | arg->i;
-	if (!dwmblockspid)
+	if (!dwmblockspid || !isdwmblocks(dwmblockspid))
 		if (getdwmblockspid() == -1)
 			return;
 
@@ -2617,9 +2678,12 @@ sigdwmblocks(const Arg *arg)
 void
 sigchld(int unused)
 {
+	int saved_errno = errno;
+
 	if (signal(SIGCHLD, sigchld) == SIG_ERR)
 		die("can't install SIGCHLD handler:");
 	while (0 < waitpid(-1, NULL, WNOHANG));
+	errno = saved_errno;
 }
 
 extern char **environ;
@@ -2627,7 +2691,20 @@ extern char **environ;
 void
 spawn(const Arg *arg)
 {
-	posix_spawnp(NULL, ((char **)arg->v)[0], NULL, NULL, (char **)arg->v, environ);
+	char **argv = (char **)arg->v;
+	posix_spawnattr_t attr;
+	int error;
+
+	if (!(error = posix_spawnattr_init(&attr))) {
+#ifdef POSIX_SPAWN_SETSID
+		/* a session of its own: signals for dwm's terminal or process group are not for it */
+		posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSID);
+#endif
+		error = posix_spawnp(NULL, argv[0], NULL, &attr, argv, environ);
+		posix_spawnattr_destroy(&attr);
+	}
+	if (error)
+		fprintf(stderr, "dwm: cannot run '%s': %s\n", argv[0], strerror(error));
 }
 
 void
@@ -2896,9 +2973,14 @@ void
 tag(const Arg *arg)
 {
 	Client *c;
-	if (selmon->sel && arg->ui & TAGMASK) {
+	unsigned int newtags = arg->ui & TAGMASK;
+
+	/* "every tag" does not make a window a scratchpad */
+	if (newtags & ~SPTAGMASK)
+		newtags &= ~SPTAGMASK;
+	if (selmon->sel && newtags) {
 		c = selmon->sel;
-		selmon->sel->tags = arg->ui & TAGMASK;
+		c->tags = newtags;
 		setclienttagprop(c);
 		focus(NULL);
 		arrange(selmon);
@@ -2949,6 +3031,7 @@ togglesticky(const Arg *arg)
 	if (!selmon->sel)
 		return;
 	selmon->sel->issticky = !selmon->sel->issticky;
+	focus(NULL); /* it may be hidden now */
 	arrange(selmon);
 }
 
@@ -3067,8 +3150,8 @@ unmanage(Client *c, int destroyed)
 	if (s) {
 		free(s->swallowing);
 		s->swallowing = NULL;
-		arrange(m);
-        focus(NULL);
+		arrange(s->mon); /* the swallowed client's own monitor may be gone */
+		focus(NULL);
 		return;
 	}
 
@@ -3148,13 +3231,20 @@ updateclientlist(void)
 {
 	Client *c;
 	Monitor *m;
+	Window *wins;
+	int n = 0;
 
-	XDeleteProperty(dpy, root, netatom[NetClientList]);
 	for (m = mons; m; m = m->next)
 		for (c = m->clients; c; c = c->next)
-			XChangeProperty(dpy, root, netatom[NetClientList],
-				XA_WINDOW, 32, PropModeAppend,
-				(unsigned char *) &(c->win), 1);
+			n++;
+	/* in one request, so that no reader sees a partial list */
+	wins = ecalloc(n + 1, sizeof *wins);
+	for (n = 0, m = mons; m; m = m->next)
+		for (c = m->clients; c; c = c->next)
+			wins[n++] = c->win;
+	XChangeProperty(dpy, root, netatom[NetClientList], XA_WINDOW, 32,
+		PropModeReplace, (unsigned char *)wins, n);
+	free(wins);
 }
 
 int
@@ -3163,11 +3253,14 @@ updategeom(void)
 	int dirty = 0;
 
 #ifdef XINERAMA
-	if (XineramaIsActive(dpy)) {
-		int i, j, n, nn;
+	int nn = 0;
+	XineramaScreenInfo *info = XineramaIsActive(dpy) ? XineramaQueryScreens(dpy, &nn) : NULL;
+
+	/* the last output can go between the two requests: never end up without a monitor */
+	if (info && nn > 0) {
+		int i, j, n;
 		Client *c;
 		Monitor *m;
-		XineramaScreenInfo *info = XineramaQueryScreens(dpy, &nn);
 		XineramaScreenInfo *unique = NULL;
 
 		for (n = 0, m = mons; m; m = m->next, n++);
@@ -3221,6 +3314,10 @@ updategeom(void)
 	} else
 #endif /* XINERAMA */
 	{ /* default monitor setup */
+#ifdef XINERAMA
+		if (info)
+			XFree(info);
+#endif /* XINERAMA */
 		if (!mons)
 			mons = createmon();
 		if (mons->mw != sw || mons->mh != sh) {
@@ -3556,30 +3653,22 @@ getparentprocess(pid_t p)
 	return (pid_t)v;
 }
 
-int
-isdescprocess(pid_t p, pid_t c)
-{
-	while (p != c && c != 0)
-		c = getparentprocess(c);
-
-	return (int)c;
-}
-
 Client *
 termforwin(const Client *w)
 {
 	Client *c;
 	Monitor *m;
+	pid_t pid;
 
-	if (!w->pid || w->isterminal)
+	if (w->isterminal)
 		return NULL;
 
-	for (m = mons; m; m = m->next) {
-		for (c = m->clients; c; c = c->next) {
-			if (c->isterminal && !c->swallowing && c->pid && isdescprocess(c->pid, w->pid))
-				return c;
-		}
-	}
+	/* up from the window's process, so a terminal started in another one is found first */
+	for (pid = w->pid; pid; pid = getparentprocess(pid))
+		for (m = mons; m; m = m->next)
+			for (c = m->clients; c; c = c->next)
+				if (c->isterminal && !c->swallowing && c->pid == pid)
+					return c;
 
 	return NULL;
 }

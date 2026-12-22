@@ -169,11 +169,20 @@ test_shifttag(void)
 	shifttag(&arg);
 	CHECK(tagged == 6, "shifttag changed the shifted multi-tag view: %u", tagged);
 
+	/* the bit after the last tag is a scratchpad: never move a window onto it */
 	m.tagset[0] = 8;
 	first.tags = SPTAGMASK;
 	second.tags = 0;
+	tag_calls = 0;
 	shifttag(&arg);
-	CHECK(tagged == (SPTAGMASK | 1), "shifttag ignored a scratchpad tag: %u", tagged);
+	CHECK(tag_calls == 0, "shifttag took a scratchpad for an occupied tag: %u", tagged);
+	second.tags = 1;
+	shifttag(&arg);
+	CHECK(tagged == 1, "shifttag from the last tag did not wrap to the first alone: %u", tagged);
+	m.tagset[0] = 8 | SPTAGMASK;
+	shifttag(&arg);
+	CHECK(tagged == 1, "shifttag with a shown scratchpad did not wrap to the first tag: %u", tagged);
+	second.tags = 0;
 
 	m.tagset[0] = 1;
 	first.tags = 8;
