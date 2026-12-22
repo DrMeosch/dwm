@@ -117,6 +117,8 @@ if [ "$input_available" -eq 1 ]; then
 		"$root/src/tests/input.c" $libs $input_libs -o "$tmp/input"
 	$cc -std=c99 -pedantic -Wall -Wextra $flags $input_flags \
 		"$root/src/tests/statusclick.c" $libs $input_libs -o "$tmp/statusclick"
+	$cc -std=c99 -pedantic -Wall -Wextra $flags $input_flags \
+		"$root/src/tests/robustness.c" $libs $input_libs -o "$tmp/robustness"
 fi
 $cc -std=c99 -pedantic -Wall -Wextra $flags "$root/src/transient.c" \
 	$libs -o "$tmp/transient"
@@ -181,6 +183,51 @@ XRESOURCES
 	kill -TERM "$server_pid"
 	wait "$server_pid"
 	server_pid=
+
+	# Requests, key sequences and monitor changes that once crashed dwm: a fresh
+	# dwm for each. The terminal is a stub that logs its PID and session.
+	mkdir "$tmp/robustbin"
+	ln -s /bin/true "$tmp/robustbin/dwmsysmon"
+	printf '#!/bin/sh\nread -r _ _ _ _ _ sid _ </proc/$$/stat\necho "$$ $sid" >"$DWM_SPAWN_LOG"\n' \
+		>"$tmp/robustbin/st"
+	chmod +x "$tmp/robustbin/st"
+	export DWM_SPAWN_LOG="$tmp/spawn.log"
+	run_robustness() {
+		PATH=$tmp/robustbin:$PATH "$tmp/dwm" >"$tmp/dwm-robust.log" 2>&1 &
+		dwm_pid=$!
+		if ! "$tmp/robustness" "$1"; then
+			cat "$tmp/dwm-robust.log" >&2
+			printf 'X11 robustness checks failed: %s\n' "$1" >&2
+			exit 1
+		fi
+		kill -TERM "$dwm_pid"
+		wait "$dwm_pid"
+		dwm_pid=
+	}
+	start_xvfb +xinerama -screen 0 1000x750x24 -screen 1 800x600x24
+	for fixture in size-hints sticky-release sticky-monitor swallow-list scratchpad-tags \
+		fullscreen-monitor fullscreen-other-tag protocol-messages spawn-session; do
+		run_robustness "$fixture"
+	done
+	kill -TERM "$server_pid"
+	wait "$server_pid"
+	server_pid=
+	# RandR monitors, unlike Xvfb's heads, sit side by side and can be removed.
+	if command -v xrandr >/dev/null 2>&1; then
+		for fixture in unplug-sticky unplug-swallowed; do
+			start_xvfb -screen 0 1200x800x24
+			xrandr --setmonitor A 600/150x800/200+0+0 none
+			xrandr --setmonitor B 600/150x800/200+600+0 none
+			run_robustness "$fixture"
+			kill -TERM "$server_pid"
+			wait "$server_pid"
+			server_pid=
+		done
+	else
+		printf '%s\n' 'X11 monitor removal checks skipped; xrandr is unavailable'
+	fi
+	unset DWM_SPAWN_LOG
+	printf '%s\n' 'X11 robustness checks passed'
 
 	# A config.h that restores Ctrl+Tab must switch with it and leave Ctrl+Esc
 	# to applications.

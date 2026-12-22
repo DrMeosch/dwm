@@ -27,6 +27,7 @@ prepare() {
 	echo "CPPFLAGS+=${CPPFLAGS}" >> src/config.mk
 	echo "CFLAGS+=${CFLAGS}" >> src/config.mk
 	echo "LDFLAGS+=${LDFLAGS}" >> src/config.mk
+	echo "SYSMONLIBS+=${LDFLAGS}" >> src/config.mk
 	# to use a custom config.h, place it in the package directory
 	if [[ -f ${SRCDEST}/config.h ]]; then
 		cp "${SRCDEST}/config.h" src/config.h
@@ -36,7 +37,8 @@ prepare() {
 build() {
 	cd "$_pkgname"
 	# -march=native from src/config.mk would make the package host-specific
-	make OPTIMISATIONS= X11INC=/usr/include/X11 X11LIB=/usr/lib/X11
+	# and makepkg.conf brings its own hardening flags
+	make OPTIMISATIONS= HARDENING= HARDENINGLIBS= X11INC=/usr/include/X11 X11LIB=/usr/lib/X11
 }
 
 package() {
