@@ -2360,8 +2360,9 @@ sendevent(Client *c, Atom proto)
 	int n;
 	Atom *protocols;
 	int exists = 0;
-	XEvent ev = {0}; /* sent to the client as a whole */
+	XEvent ev; /* sent to the client as a whole */
 
+	memset(&ev, 0, sizeof ev);
 	if (XGetWMProtocols(dpy, c->win, &protocols, &n)) {
 		while (!exists && n--)
 			exists = protocols[n] == proto;
