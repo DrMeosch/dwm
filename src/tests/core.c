@@ -971,6 +971,29 @@ test_getdwmblockspid(void)
 	      "a running dwmblocks gave PID %d", (int)dwmblockspid);
 }
 
+/* a PID remembered from an earlier click may belong to another program by now */
+static void
+test_stale_dwmblockspid(void)
+{
+#ifdef __linux__
+	Arg arg = {.i = 1};
+	char name[16];
+
+	/* SIGUSR1 to this process, which is not dwmblocks, would end the test */
+	pidof_output = "";
+	dwmblockspid = getpid();
+	sigdwmblocks(&arg);
+	CHECK(dwmblockspid == 0, "PID %d of another program was kept as dwmblocks", (int)dwmblockspid);
+	prctl(PR_GET_NAME, name, 0, 0, 0);
+	prctl(PR_SET_NAME, "dwmblocks", 0, 0, 0);
+	CHECK(isdwmblocks(getpid()), "isdwmblocks rejected dwmblocks");
+	prctl(PR_SET_NAME, "dwmblocks2", 0, 0, 0);
+	CHECK(!isdwmblocks(getpid()), "isdwmblocks accepted another name");
+	prctl(PR_SET_NAME, name, 0, 0, 0);
+	CHECK(!isdwmblocks((pid_t)-1), "isdwmblocks accepted an invalid PID");
+#endif
+}
+
 /* click a 1200px bar showing the given status; block 0 in clicks means no signal */
 static void
 check_status_clicks(const char *status, const int (*clicks)[2], size_t n, const char *what)
@@ -1430,6 +1453,7 @@ main(void)
 	test_xerror_filters();
 	test_selected_tag_fonts_disabled();
 	test_getdwmblockspid();
+	test_stale_dwmblockspid();
 	test_buttonpress_status();
 	test_buttonpress_sysmon();
 	if (failures)

@@ -20,6 +20,9 @@
  *
  * To understand everything else, start reading main().
  */
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE /* POSIX_SPAWN_SETSID */
+#endif
 #include <ctype.h>
 #include <errno.h>
 #include <limits.h>
@@ -282,6 +285,7 @@ static void showhide(Client *c);
 static void sigchld(int unused);
 #ifndef __OpenBSD__
 static int getdwmblockspid();
+static int isdwmblocks(pid_t pid);
 static void sigdwmblocks(const Arg *arg);
 static int statusblocksig(int x, int evx);
 #endif
@@ -379,8 +383,8 @@ static int sysmonpublished = -1; /* showsysmon as last published to the sampler 
 static int configuredshowsysmon = -1;
 static int configuredsmartgaps = -1;
 static int lightbar;
-static int restart = 0;
-static int running = 1;
+static volatile sig_atomic_t restart = 0; /* also set by signal handlers */
+static volatile sig_atomic_t running = 1;
 static Cur *cursor[CurLast];
 static Clr **scheme;
 static Display *dpy;
@@ -518,9 +522,9 @@ applysizehints(Client *c, int *x, int *y, int *w, int *h, int interact)
 		/* adjust for aspect limits */
 		if (c->mina > 0 && c->maxa > 0) {
 			if (c->maxa < (float)*w / *h)
-				*w = *h * c->maxa + 0.5;
+				*w = MIN(*h * c->maxa + 0.5, USHRT_MAX);
 			else if (c->mina < (float)*h / *w)
-				*h = *w * c->mina + 0.5;
+				*h = MIN(*w * c->mina + 0.5, USHRT_MAX);
 		}
 		if (baseismin) { /* increment calculation requires this */
 			*w -= c->basew;
@@ -538,6 +542,9 @@ applysizehints(Client *c, int *x, int *y, int *w, int *h, int interact)
 			*w = MIN(*w, c->maxw);
 		if (c->maxh)
 			*h = MIN(*h, c->maxh);
+		/* X sizes are 16-bit and not 0: hints that lead elsewhere end in a fatal BadValue */
+		*w = MIN(MAX(*w, 1), USHRT_MAX);
+		*h = MIN(MAX(*h, 1), USHRT_MAX);
 	}
 	return *x != c->x || *y != c->y || *w != c->w || *h != c->h;
 }
@@ -1550,6 +1557,27 @@ getdwmblockspid()
 	dwmblockspid = pid;
 	return pid != 0 ? 0 : -1;
 }
+
+/* Whether pid still is dwmblocks: a reused PID must not get SIGUSR1, which ends most programs. */
+int
+isdwmblocks(pid_t pid)
+{
+#ifdef __linux__
+	char buf[32] = "";
+	FILE *fp;
+
+	snprintf(buf, sizeof buf, "/proc/%ld/comm", (long)pid);
+	if (!(fp = fopen(buf, "r")))
+		return 0;
+	if (!fgets(buf, sizeof buf, fp))
+		buf[0] = '\0';
+	fclose(fp);
+	return !strcmp(buf, "dwmblocks\n");
+#else
+	(void)pid;
+	return 1;
+#endif
+}
 #endif
 
 int
@@ -1590,8 +1618,12 @@ gettextprop(Window w, Atom atom, char *text, unsigned int size)
 	if (!text || size == 0)
 		return 0;
 	text[0] = '\0';
-	if (!XGetTextProperty(dpy, w, &name, atom) || !name.nitems)
+	if (!XGetTextProperty(dpy, w, &name, atom))
 		return 0;
+	if (!name.nitems) {
+		XFree(name.value);
+		return 0;
+	}
 	if (name.encoding == XA_STRING) {
 		strncpy(text, (char *)name.value, size - 1);
 	} else if (XmbTextPropertyToTextList(dpy, &name, &list, &n) >= Success && n > 0 && *list) {
@@ -2299,7 +2331,7 @@ sendevent(Client *c, Atom proto)
 	int n;
 	Atom *protocols;
 	int exists = 0;
-	XEvent ev;
+	XEvent ev = {0}; /* sent to the client as a whole */
 
 	if (XGetWMProtocols(dpy, c->win, &protocols, &n)) {
 		while (!exists && n--)
@@ -2601,7 +2633,7 @@ sigdwmblocks(const Arg *arg)
 {
 	union sigval sv;
 	sv.sival_int = 0 | (dwmblockssig << 8) | arg->i;
-	if (!dwmblockspid)
+	if (!dwmblockspid || !isdwmblocks(dwmblockspid))
 		if (getdwmblockspid() == -1)
 			return;
 
@@ -2617,9 +2649,12 @@ sigdwmblocks(const Arg *arg)
 void
 sigchld(int unused)
 {
+	int saved_errno = errno;
+
 	if (signal(SIGCHLD, sigchld) == SIG_ERR)
 		die("can't install SIGCHLD handler:");
 	while (0 < waitpid(-1, NULL, WNOHANG));
+	errno = saved_errno;
 }
 
 extern char **environ;
@@ -2627,7 +2662,20 @@ extern char **environ;
 void
 spawn(const Arg *arg)
 {
-	posix_spawnp(NULL, ((char **)arg->v)[0], NULL, NULL, (char **)arg->v, environ);
+	char **argv = (char **)arg->v;
+	posix_spawnattr_t attr;
+	int error;
+
+	if (!(error = posix_spawnattr_init(&attr))) {
+#ifdef POSIX_SPAWN_SETSID
+		/* a session of its own: signals for dwm's terminal or process group are not for it */
+		posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSID);
+#endif
+		error = posix_spawnp(NULL, argv[0], NULL, &attr, argv, environ);
+		posix_spawnattr_destroy(&attr);
+	}
+	if (error)
+		fprintf(stderr, "dwm: cannot run '%s': %s\n", argv[0], strerror(error));
 }
 
 void
@@ -3067,8 +3115,8 @@ unmanage(Client *c, int destroyed)
 	if (s) {
 		free(s->swallowing);
 		s->swallowing = NULL;
-		arrange(m);
-        focus(NULL);
+		arrange(s->mon); /* the swallowed client's own monitor may be gone */
+		focus(NULL);
 		return;
 	}
 

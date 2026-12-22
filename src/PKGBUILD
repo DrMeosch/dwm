@@ -36,7 +36,8 @@ prepare() {
 build() {
 	cd "$_pkgname"
 	# -march=native from src/config.mk would make the package host-specific
-	make OPTIMISATIONS= X11INC=/usr/include/X11 X11LIB=/usr/lib/X11
+	# and makepkg.conf brings its own hardening flags
+	make OPTIMISATIONS= HARDENING= HARDENINGLIBS= X11INC=/usr/include/X11 X11LIB=/usr/lib/X11
 }
 
 package() {
