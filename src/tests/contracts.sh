@@ -11,7 +11,7 @@ version=$(sed -n 's/^VERSION = //p' "$root/src/config.mk")
 
 # The installed man page must receive the configured version and no template token.
 sed "s/VERSION/$version/g" "$root/src/dwm.1" > "$tmp/dwm.1"
-! grep -q 'VERSION' "$tmp/dwm.1"
+grep -q 'VERSION' "$tmp/dwm.1" && exit 1
 grep -Fq ".TH DWM 1 dwm\\-$version" "$tmp/dwm.1"
 grep -Fq ".B \\-v" "$tmp/dwm.1"
 
