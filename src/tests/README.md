@@ -39,7 +39,8 @@ UTF-8 decoding and drawing API guards, utility error behavior, and
 build/configuration/manpage contracts, including the `selfontweight` selected-tag
 font set, the PKGBUILD source and
 dependencies and the LICENSE file shipped by `make dist`, that editing either
-source included by `config.h` rebuilds `dwm.o`, and that `make install`
+source included by `config.h` rebuilds `dwm.o`, that `make install` puts the man
+page in `man1` and `make uninstall` removes it, and that `make install`
 and the Arch package's install and upgrade scriptlet give `dwmsysmon` the
 `cap_perfmon=p` (permitted only) capability with a stub `setcap`, and only print how to set it
 when that fails, without failing themselves.
@@ -324,6 +325,15 @@ MapRequest arrives, and verifies the loop dispatches the event XCB queued
 instead of blocking in `poll`. It runs from `x11.sh`, so it needs the
 private X server.
 
+The dimming check (`dim.c`, needs `xrandr`) runs a fresh dwm from `x11.sh` on
+two side-by-side monitors and stands in for the compositor. It verifies that no
+`dwm-dim` sheet is shown without a compositor; that with `dwm.inactivedim` set
+the sheet has that opacity, takes no input and covers every window but the
+focused one as focus moves within and across monitors; that a window made
+fullscreen while unfocused is uncovered and covered again when it leaves
+fullscreen; that a menu stacked below a client is left uncovered until it
+closes; and that 0, an invalid value or the compositor leaving hides it.
+
 `x11.sh` also executes `docs/dwm-light.sh` and `docs/dwm-dark.sh` with stub
 `xfconf-query`, `gsettings` and `atc`, a stub `pkill` that signals only the test
 dwm, and a stub `notify-send` that records its arguments (so no real
@@ -337,6 +347,7 @@ gets the theme colors. With every step succeeding, each script must exit zero,
 stay silent and send the low-urgency "Switched to <theme> theme" notification.
 The test seeds conflicting opacity resources and checks that each script
 replaces them with the [documented preset values](../../README.md#theme-switching).
+Each script must also set `dwm.inactivedim` (15 dark, 5 light).
 
 The `sysmon` check covers the contract between dwm and the `dwmsysmon`
 sampler without X: parsing the CPU line of `/proc/stat` (truncated, signed,
@@ -534,10 +545,13 @@ SIGUSR1 stays reserved for dwmblocks; SIGUSR2 requests the Xresources reload.
 
 `changelog.sh` feeds sample PR bodies to `.github/scripts/check-changelog.sh`, the
 script behind the `PR changelog` workflow: a non-empty `## Changelog` section
-(including `none`) passes; a missing, empty or comment-only one fails.
+(including `none`) passes; a missing, empty or comment-only one fails. Text that
+the no-mistakes tool appends to a PR body does not count as part of the section.
 
 `changelog-feed.sh` runs `.github/scripts/extract-changelog.sh` and
 `post-changelog.sh` (the `Changelog feed` workflow) against sample PR bodies and
-a stub `gh`: merged PRs with changelog lines are commented on the open
-"Changelog" issue (created and pinned when missing) with the date, PR link and
-merge-commit link; `none`, empty sections and unmerged PRs post nothing.
+a stub `gh`: every merged PR with changelog lines that is not yet on the open
+"Changelog" issue (created and pinned when missing) is commented once, oldest
+merge first, with the date, PR link and merge-commit link; `none`, empty
+sections, unmerged PRs, PRs merged before the script's cut-off date, PRs into
+other branches and the repository's own `master` post nothing.

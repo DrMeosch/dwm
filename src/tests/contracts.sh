@@ -11,7 +11,7 @@ version=$(sed -n 's/^VERSION = //p' "$root/src/config.mk")
 
 # The installed man page must receive the configured version and no template token.
 sed "s/VERSION/$version/g" "$root/src/dwm.1" > "$tmp/dwm.1"
-! grep -q 'VERSION' "$tmp/dwm.1"
+grep -q 'VERSION' "$tmp/dwm.1" && exit 1
 grep -Fq ".TH DWM 1 dwm\\-$version" "$tmp/dwm.1"
 grep -Fq ".B \\-v" "$tmp/dwm.1"
 
@@ -83,6 +83,12 @@ chmod +x "$tmp/inst/stub/setcap"
 	>/dev/null 2>"$tmp/inst/err")
 [ "$(cat "$tmp/inst/setcap.log")" = "cap_perfmon=p $tmp/inst/root/usr/bin/dwmsysmon" ]
 [ ! -s "$tmp/inst/err" ]
+# man looks for section 1 pages in man1; uninstall also drops the page older builds put in man
+[ -s "$tmp/inst/root/usr/share/man/man1/dwm.1" ]
+mkdir -p "$tmp/inst/root/usr/share/man/man"
+: > "$tmp/inst/root/usr/share/man/man/dwm.1"
+(cd "$tmp/inst" && make uninstall DESTDIR="$tmp/inst/root" PREFIX=/usr >/dev/null)
+[ -z "$(find "$tmp/inst/root" -type f)" ]
 PATH="$tmp/inst/stub:$PATH" bash -c '. "$1"; post_install; post_upgrade' _ "$root/src/dwm.install" > "$tmp/inst/out"
 [ ! -s "$tmp/inst/out" ]
 [ "$(tail -n 2 "$tmp/inst/setcap.log")" = "cap_perfmon=p /usr/bin/dwmsysmon
