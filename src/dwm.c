@@ -779,8 +779,8 @@ clientmessage(XEvent *e)
 	if (cme->message_type == netatom[NetWMState]) {
 		if (cme->data.l[0] < 0 || cme->data.l[0] > 2) /* not REMOVE, ADD or TOGGLE */
 			return;
-		if (cme->data.l[1] == netatom[NetWMFullscreen]
-		|| cme->data.l[2] == netatom[NetWMFullscreen])
+		if ((Atom)cme->data.l[1] == netatom[NetWMFullscreen]
+		|| (Atom)cme->data.l[2] == netatom[NetWMFullscreen])
 			setfullscreen(c, (cme->data.l[0] == 1 /* _NET_WM_STATE_ADD    */
 				|| (cme->data.l[0] == 2 /* _NET_WM_STATE_TOGGLE */ && !c->isfullscreen)));
 	} else if (cme->message_type == netatom[NetActiveWindow]) {
@@ -1768,6 +1768,7 @@ keypress(XEvent *e)
 void
 killclient(const Arg *arg)
 {
+	(void)arg;
 	if (!selmon->sel)
 		return;
 	if (!sendevent(selmon->sel, wmatom[WMDelete])) {
@@ -1913,7 +1914,7 @@ maprequest(XEvent *e)
 void
 monocle(Monitor *m)
 {
-	unsigned int n;
+	int n;
 	int oh, ov, ih, iv;
 	Client *c;
 
@@ -1953,6 +1954,7 @@ motionnotify(XEvent *e)
 void
 movemouse(const Arg *arg)
 {
+	(void)arg;
 	int x, y, ocx, ocy, nx, ny;
 	Client *c;
 	Monitor *m;
@@ -1982,7 +1984,7 @@ movemouse(const Arg *arg)
 			handler[ev.type](&ev);
 			break;
 		case MotionNotify:
-			if ((ev.xmotion.time - lasttime) <= (1000 / refreshrate))
+			if ((ev.xmotion.time - lasttime) <= (Time)(1000 / refreshrate))
 				continue;
 			lasttime = ev.xmotion.time;
 
@@ -2173,6 +2175,7 @@ suppressenters(void)
 void
 resizemouse(const Arg *arg)
 {
+	(void)arg;
 	int ocx, ocy, nw, nh;
 	Client *c;
 	Monitor *m;
@@ -2199,7 +2202,7 @@ resizemouse(const Arg *arg)
 			handler[ev.type](&ev);
 			break;
 		case MotionNotify:
-			if ((ev.xmotion.time - lasttime) <= (1000 / refreshrate))
+			if ((ev.xmotion.time - lasttime) <= (Time)(1000 / refreshrate))
 				continue;
 			lasttime = ev.xmotion.time;
 
@@ -2674,6 +2677,7 @@ showhide(Client *c)
 void
 sighup(int unused)
 {
+	(void)unused;
 	Arg a = {.i = 1};
 	quit(&a);
 }
@@ -2681,6 +2685,7 @@ sighup(int unused)
 void
 sigterm(int unused)
 {
+	(void)unused;
 	Arg a = {.i = 0};
 	quit(&a);
 }
@@ -2707,6 +2712,7 @@ sigdwmblocks(const Arg *arg)
 void
 sigchld(int unused)
 {
+	(void)unused;
 	int saved_errno = errno;
 
 	if (signal(SIGCHLD, sigchld) == SIG_ERR)
@@ -3027,6 +3033,7 @@ tagmon(const Arg *arg)
 void
 togglebar(const Arg *arg)
 {
+	(void)arg;
 	selmon->showbar = selmon->pertag->showbars[selmon->pertag->curtag] = !selmon->showbar;
 	updatebarpos(selmon);
 	XMoveResizeWindow(dpy, selmon->barwin, selmon->wx, selmon->by, selmon->ww, bh);
@@ -3036,6 +3043,7 @@ togglebar(const Arg *arg)
 void
 togglefloating(const Arg *arg)
 {
+	(void)arg;
 	if (!selmon->sel)
 		return;
 	if (selmon->sel->isfullscreen) /* no support for fullscreen windows */
@@ -3050,6 +3058,7 @@ togglefloating(const Arg *arg)
 void
 togglefullscr(const Arg *arg)
 {
+	(void)arg;
   if(selmon->sel)
     setfullscreen(selmon->sel, !selmon->sel->isfullscreen);
 }
@@ -3057,6 +3066,7 @@ togglefullscr(const Arg *arg)
 void
 togglesticky(const Arg *arg)
 {
+	(void)arg;
 	if (!selmon->sel)
 		return;
 	selmon->sel->issticky = !selmon->sel->issticky;
@@ -3134,7 +3144,7 @@ toggleview(const Arg *arg)
 	if (newtagset & ~SPTAGMASK) {
 		selmon->tagset[selmon->seltags] = newtagset;
 
-		if (newtagset == ~0) {
+		if (newtagset == ~0U) {
 			selmon->pertag->prevtag = selmon->pertag->curtag;
 			selmon->pertag->curtag = 0;
 		}
@@ -3605,6 +3615,7 @@ sysmontimeout(void)
 void
 togglesysmon(const Arg *arg)
 {
+	(void)arg;
 	showsysmon = !showsysmon;
 	applysysmon();
 	drawbars();
@@ -3844,6 +3855,8 @@ xerror(Display *dpy, XErrorEvent *ee)
 int
 xerrordummy(Display *dpy, XErrorEvent *ee)
 {
+	(void)dpy;
+	(void)ee;
 	return 0;
 }
 
@@ -3852,6 +3865,8 @@ xerrordummy(Display *dpy, XErrorEvent *ee)
 int
 xerrorstart(Display *dpy, XErrorEvent *ee)
 {
+	(void)dpy;
+	(void)ee;
 	die("dwm: another window manager is already running");
 	return -1;
 }
@@ -3859,6 +3874,7 @@ xerrorstart(Display *dpy, XErrorEvent *ee)
 void
 zoom(const Arg *arg)
 {
+	(void)arg;
 	Client *c = selmon->sel;
 
 	if (!selmon->lt[selmon->sellt]->arrange || !c || c->isfloating)
