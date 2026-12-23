@@ -90,7 +90,7 @@ Run `make test`. See the [regression check guide](src/tests/README.md) for depen
 
 ## Contributing
 
-Every pull request needs a `## Changelog` section in its description (the template provides it) with one or two user-facing lines starting with Added, Changed, Fixed, Removed or Security, or `none` for internal-only changes. The `PR changelog` workflow fails without it; PRs from renovate, dependabot and github-actions are exempt. Pull requests from this repository's own `master` (not a fork's) run no workflows and therefore need no `## Changelog` section. There is no `CHANGELOG.md` to edit. After a PR is merged, the `Changelog feed` workflow appends its Changelog lines (with the PR and merge-commit links) as a comment on the pinned "Changelog" issue; `none` is skipped.
+Every pull request needs a `## Changelog` section in its description (the template provides it) with one or two user-facing lines starting with Added, Changed, Fixed, Removed or Security, or `none` for internal-only changes. The `PR changelog` workflow fails without it; PRs from renovate, dependabot and github-actions are exempt. Pull requests from this repository's own `master` (not a fork's) run no workflows and therefore need no `## Changelog` section. There is no `CHANGELOG.md` to edit. On each push to `develop`, the `Changelog feed` workflow appends the Changelog lines of every merged PR not yet listed (with the PR and merge-commit links) as a comment on the pinned "Changelog" issue; `none` is skipped. A PR merged into `master` is listed once `master` is synced into `develop`.
 
 ## License and credits
 

@@ -39,7 +39,8 @@ UTF-8 decoding and drawing API guards, utility error behavior, and
 build/configuration/manpage contracts, including the `selfontweight` selected-tag
 font set, the PKGBUILD source and
 dependencies and the LICENSE file shipped by `make dist`, that editing either
-source included by `config.h` rebuilds `dwm.o`, and that `make install`
+source included by `config.h` rebuilds `dwm.o`, that `make install` puts the man
+page in `man1` and `make uninstall` removes it, and that `make install`
 and the Arch package's install and upgrade scriptlet give `dwmsysmon` the
 `cap_perfmon=p` (permitted only) capability with a stub `setcap`, and only print how to set it
 when that fails, without failing themselves.
@@ -534,10 +535,13 @@ SIGUSR1 stays reserved for dwmblocks; SIGUSR2 requests the Xresources reload.
 
 `changelog.sh` feeds sample PR bodies to `.github/scripts/check-changelog.sh`, the
 script behind the `PR changelog` workflow: a non-empty `## Changelog` section
-(including `none`) passes; a missing, empty or comment-only one fails.
+(including `none`) passes; a missing, empty or comment-only one fails. Text that
+the no-mistakes tool appends to a PR body does not count as part of the section.
 
 `changelog-feed.sh` runs `.github/scripts/extract-changelog.sh` and
 `post-changelog.sh` (the `Changelog feed` workflow) against sample PR bodies and
-a stub `gh`: merged PRs with changelog lines are commented on the open
-"Changelog" issue (created and pinned when missing) with the date, PR link and
-merge-commit link; `none`, empty sections and unmerged PRs post nothing.
+a stub `gh`: every merged PR with changelog lines that is not yet on the open
+"Changelog" issue (created and pinned when missing) is commented once, oldest
+merge first, with the date, PR link and merge-commit link; `none`, empty
+sections, unmerged PRs, PRs merged before the script's cut-off date, PRs into
+other branches and the repository's own `master` post nothing.
