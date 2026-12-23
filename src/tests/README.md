@@ -325,6 +325,15 @@ MapRequest arrives, and verifies the loop dispatches the event XCB queued
 instead of blocking in `poll`. It runs from `x11.sh`, so it needs the
 private X server.
 
+The dimming check (`dim.c`, needs `xrandr`) runs a fresh dwm from `x11.sh` on
+two side-by-side monitors and stands in for the compositor. It verifies that no
+`dwm-dim` sheet is shown without a compositor; that with `dwm.inactivedim` set
+the sheet has that opacity, takes no input and covers every window but the
+focused one as focus moves within and across monitors; that a window made
+fullscreen while unfocused is uncovered and covered again when it leaves
+fullscreen; that a menu stacked below a client is left uncovered until it
+closes; and that 0, an invalid value or the compositor leaving hides it.
+
 `x11.sh` also executes `docs/dwm-light.sh` and `docs/dwm-dark.sh` with stub
 `xfconf-query`, `gsettings` and `atc`, a stub `pkill` that signals only the test
 dwm, and a stub `notify-send` that records its arguments (so no real
@@ -338,6 +347,7 @@ gets the theme colors. With every step succeeding, each script must exit zero,
 stay silent and send the low-urgency "Switched to <theme> theme" notification.
 The test seeds conflicting opacity resources and checks that each script
 replaces them with the [documented preset values](../../README.md#theme-switching).
+Each script must also set `dwm.inactivedim` (15 dark, 5 light).
 
 The `sysmon` check covers the contract between dwm and the `dwmsysmon`
 sampler without X: parsing the CPU line of `/proc/stat` (truncated, signed,

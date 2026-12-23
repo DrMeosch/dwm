@@ -120,6 +120,8 @@ if [ "$input_available" -eq 1 ]; then
 	$cc -std=c99 -pedantic -Wall -Wextra $flags $input_flags \
 		"$root/src/tests/robustness.c" $libs $input_libs -o "$tmp/robustness"
 fi
+$cc -std=c99 -pedantic -Wall -Wextra $flags "$root/src/tests/dim.c" \
+	$libs -o "$tmp/dim"
 $cc -std=c99 -pedantic -Wall -Wextra $flags "$root/src/transient.c" \
 	$libs -o "$tmp/transient"
 if [ -n "${DWM_X11_CAPTURE_DIR:-}" ]; then
@@ -216,7 +218,7 @@ XRESOURCES
 	if command -v xrandr >/dev/null 2>&1; then
 		for fixture in unplug-sticky unplug-swallowed; do
 			start_xvfb -screen 0 1200x800x24
-			xrandr --setmonitor A 600/150x800/200+0+0 none
+			xrandr --setmonitor A 600/150x800/200+0+0 screen
 			xrandr --setmonitor B 600/150x800/200+600+0 none
 			run_robustness "$fixture"
 			kill -TERM "$server_pid"
@@ -228,6 +230,27 @@ XRESOURCES
 	fi
 	unset DWM_SPAWN_LOG
 	printf '%s\n' 'X11 robustness checks passed'
+
+	if command -v xrandr >/dev/null 2>&1; then
+		start_xvfb -screen 0 1200x800x24
+		# taking the screen's output replaces its own monitor, which leaves two
+		xrandr --setmonitor A 600/150x800/200+0+0 screen
+		xrandr --setmonitor B 600/150x800/200+600+0 none
+		PATH=$tmp/bin:$PATH "$tmp/dwm" >"$tmp/dwm-dim.log" 2>&1 &
+		dwm_pid=$!
+		if ! "$tmp/dim" "$dwm_pid"; then
+			cat "$tmp/dwm-dim.log" >&2
+			exit 1
+		fi
+		kill -TERM "$dwm_pid"
+		wait "$dwm_pid"
+		dwm_pid=
+		kill -TERM "$server_pid"
+		wait "$server_pid"
+		server_pid=
+	else
+		printf '%s\n' 'X11 dimming checks skipped; xrandr is unavailable'
+	fi
 
 	# A config.h that restores Ctrl+Tab must switch with it and leave Ctrl+Esc
 	# to applications.
@@ -425,6 +448,9 @@ run_theme() {
 		got=$(xrdb -query | sed -n "s/^dwm\\.${surface}opacity:[[:space:]]*//p")
 		[ "$got" = 90 ] || theme_fail "dwm-$1.sh set ${surface} opacity to '$got' instead of 90"
 	done
+	case $1 in dark) want=15 ;; *) want=5 ;; esac
+	got=$(xrdb -query | sed -n "s/^dwm\\.inactivedim:[[:space:]]*//p")
+	[ "$got" = "$want" ] || theme_fail "dwm-$1.sh set inactivedim to '$got' instead of $want"
 	# dmenu reads dmenu.color0/4 from Xresources at launch, so the merge must
 	# carry the same palette as dwm.color0/4
 	for n in 0 4; do

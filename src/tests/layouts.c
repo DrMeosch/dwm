@@ -160,7 +160,7 @@ test_fact_counts(void)
 	Client clients[5];
 	float mf, sf;
 	int mr, sr, oh, ov, ih, iv;
-	unsigned int n;
+	int n;
 
 	reset_clients(clients, 5);
 	clients[1].isfloating = 1;
@@ -264,7 +264,7 @@ test_facts_and_gaps(void)
 	Client second = {0};
 	float mf, sf;
 	int mr, sr, oh, ov, ih, iv;
-	unsigned int n;
+	int n;
 	Arg arg = {.i = -50};
 
 	m.clients = &first;

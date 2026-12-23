@@ -269,6 +269,7 @@ static void updateborderwidth(void);
 static int lightbarpalette(void);
 static Clr *createscheme(size_t index, int light, int use_loaded_palette);
 static void updatebaropacity(Monitor *m);
+static void updatedim(void);
 static void runAutostart(void);
 static void scan(void);
 static int sendevent(Client *c, Atom proto);
@@ -375,7 +376,10 @@ static void (*handler[LASTEvent]) (XEvent *) = {
 	[UnmapNotify] = unmapnotify
 };
 static Atom wmatom[WMLast], netatom[NetLast];
-static Atom opacityatom;
+static Atom opacityatom, cmatom;
+static Window dimwin;      /* black sheet darkening the inactive windows */
+static int inactivedim;    /* its opacity in percent, 0 is off */
+static int dimdirty, dimsupported;
 static Atom sysmonatom, sysmonenabledatom;
 static SysmonValues sysmonval = { .cpu = -1, .temp = -1, .gpu = -1 }; /* last published by dwmsysmon; -1, no fans or no samples when unknown */
 static long long sysmonexpire;   /* monotonic ms at which sysmonval goes stale, 0 when none */
@@ -738,6 +742,8 @@ cleanup(void)
 	for (i = 0; i < LENGTH(colors); i++)
 		drw_scm_free(drw, scheme[i], 3);
 	free(scheme);
+	if (dimwin)
+		XDestroyWindow(dpy, dimwin);
 	XDestroyWindow(dpy, wmcheckwin);
 	drw_fontset_free(selfonts);
 	drw_free(drw);
@@ -773,8 +779,8 @@ clientmessage(XEvent *e)
 	if (cme->message_type == netatom[NetWMState]) {
 		if (cme->data.l[0] < 0 || cme->data.l[0] > 2) /* not REMOVE, ADD or TOGGLE */
 			return;
-		if (cme->data.l[1] == netatom[NetWMFullscreen]
-		|| cme->data.l[2] == netatom[NetWMFullscreen])
+		if ((Atom)cme->data.l[1] == netatom[NetWMFullscreen]
+		|| (Atom)cme->data.l[2] == netatom[NetWMFullscreen])
 			setfullscreen(c, (cme->data.l[0] == 1 /* _NET_WM_STATE_ADD    */
 				|| (cme->data.l[0] == 2 /* _NET_WM_STATE_TOGGLE */ && !c->isfullscreen)));
 	} else if (cme->message_type == netatom[NetActiveWindow]) {
@@ -810,6 +816,9 @@ configurenotify(XEvent *e)
 	XConfigureEvent *ev = &e->xconfigure;
 	int dirty;
 
+	/* any other window moving or restacking can change what the sheet must cover */
+	if (ev->window != dimwin)
+		dimdirty = 1;
 	/* TODO: updategeom handling sucks, needs to be simplified */
 	if (ev->window == root) {
 		if (ev->width <= 0 || ev->height <= 0)
@@ -962,6 +971,7 @@ destroynotify(XEvent *e)
 	Client *c;
 	XDestroyWindowEvent *ev = &e->xdestroywindow;
 
+	dimdirty = 1; /* it may be the compositor's window */
 	if ((c = wintoclient(ev->window)))
 		unmanage(c, 1);
 
@@ -1455,6 +1465,7 @@ focusclient(Client *c, int setinput)
 		XDeleteProperty(dpy, root, netatom[NetActiveWindow]);
 	}
 	selmon->sel = c;
+	dimdirty = 1;
 	drawbars();
 }
 
@@ -1757,6 +1768,7 @@ keypress(XEvent *e)
 void
 killclient(const Arg *arg)
 {
+	(void)arg;
 	if (!selmon->sel)
 		return;
 	if (!sendevent(selmon->sel, wmatom[WMDelete])) {
@@ -1902,7 +1914,7 @@ maprequest(XEvent *e)
 void
 monocle(Monitor *m)
 {
-	unsigned int n;
+	int n;
 	int oh, ov, ih, iv;
 	Client *c;
 
@@ -1942,6 +1954,7 @@ motionnotify(XEvent *e)
 void
 movemouse(const Arg *arg)
 {
+	(void)arg;
 	int x, y, ocx, ocy, nx, ny;
 	Client *c;
 	Monitor *m;
@@ -1971,7 +1984,7 @@ movemouse(const Arg *arg)
 			handler[ev.type](&ev);
 			break;
 		case MotionNotify:
-			if ((ev.xmotion.time - lasttime) <= (1000 / refreshrate))
+			if ((ev.xmotion.time - lasttime) <= (Time)(1000 / refreshrate))
 				continue;
 			lasttime = ev.xmotion.time;
 
@@ -1992,6 +2005,7 @@ movemouse(const Arg *arg)
 				resize(c, nx, ny, c->w, c->h, 1);
 			break;
 		}
+		updatedim();
 	} while (ev.type != ButtonRelease);
 	XUngrabPointer(dpy, CurrentTime);
 	if ((m = recttomon(c->x, c->y, c->w, c->h)) != selmon) {
@@ -2133,6 +2147,7 @@ resizeclient(Client *c, int x, int y, int w, int h)
 	wc.border_width = c->bw;
 	XConfigureWindow(dpy, c->win, CWX|CWY|CWWidth|CWHeight|CWBorderWidth, &wc);
 	configure(c);
+	dimdirty = 1;
 	XSync(dpy, False);
 }
 
@@ -2160,6 +2175,7 @@ suppressenters(void)
 void
 resizemouse(const Arg *arg)
 {
+	(void)arg;
 	int ocx, ocy, nw, nh;
 	Client *c;
 	Monitor *m;
@@ -2186,7 +2202,7 @@ resizemouse(const Arg *arg)
 			handler[ev.type](&ev);
 			break;
 		case MotionNotify:
-			if ((ev.xmotion.time - lasttime) <= (1000 / refreshrate))
+			if ((ev.xmotion.time - lasttime) <= (Time)(1000 / refreshrate))
 				continue;
 			lasttime = ev.xmotion.time;
 
@@ -2203,6 +2219,7 @@ resizemouse(const Arg *arg)
 				resize(c, c->x, c->y, nw, nh, 1);
 			break;
 		}
+		updatedim();
 	} while (ev.type != ButtonRelease);
 	XWarpPointer(dpy, None, c->win, 0, 0, 0, 0, c->w + c->bw - 1, c->h + c->bw - 1);
 	XUngrabPointer(dpy, CurrentTime);
@@ -2275,6 +2292,10 @@ run(void)
 		}
 		if (!running)
 			break;
+		if (dimdirty) {
+			updatedim();
+			continue; /* its round trips can queue events */
+		}
 		if (poll(fds, LENGTH(fds), sysmontimeout()) < 0) {
 			if (errno == EINTR)
 				continue;
@@ -2547,6 +2568,16 @@ setup(void)
 	sysmonatom = XInternAtom(dpy, SYSMON_ATOM, False);
 	sysmonenabledatom = XInternAtom(dpy, SYSMON_ENABLED_ATOM, False);
 	opacityatom = XInternAtom(dpy, "_NET_WM_WINDOW_OPACITY", False);
+	{
+		char name[32];
+		int shapemajor, shapeminor;
+
+		snprintf(name, sizeof name, "_NET_WM_CM_S%d", screen);
+		cmatom = XInternAtom(dpy, name, False);
+		/* without an input shape (Shape 1.1) the sheet would swallow every click */
+		dimsupported = XShapeQueryVersion(dpy, &shapemajor, &shapeminor)
+			&& (shapemajor > 1 || shapeminor >= 1);
+	}
 	/* init cursors */
 	cursor[CurNormal] = drw_cur_create(drw, XC_left_ptr);
 	cursor[CurResize] = drw_cur_create(drw, XC_sizing);
@@ -2646,6 +2677,7 @@ showhide(Client *c)
 void
 sighup(int unused)
 {
+	(void)unused;
 	Arg a = {.i = 1};
 	quit(&a);
 }
@@ -2653,6 +2685,7 @@ sighup(int unused)
 void
 sigterm(int unused)
 {
+	(void)unused;
 	Arg a = {.i = 0};
 	quit(&a);
 }
@@ -2679,6 +2712,7 @@ sigdwmblocks(const Arg *arg)
 void
 sigchld(int unused)
 {
+	(void)unused;
 	int saved_errno = errno;
 
 	if (signal(SIGCHLD, sigchld) == SIG_ERR)
@@ -2999,6 +3033,7 @@ tagmon(const Arg *arg)
 void
 togglebar(const Arg *arg)
 {
+	(void)arg;
 	selmon->showbar = selmon->pertag->showbars[selmon->pertag->curtag] = !selmon->showbar;
 	updatebarpos(selmon);
 	XMoveResizeWindow(dpy, selmon->barwin, selmon->wx, selmon->by, selmon->ww, bh);
@@ -3008,6 +3043,7 @@ togglebar(const Arg *arg)
 void
 togglefloating(const Arg *arg)
 {
+	(void)arg;
 	if (!selmon->sel)
 		return;
 	if (selmon->sel->isfullscreen) /* no support for fullscreen windows */
@@ -3022,6 +3058,7 @@ togglefloating(const Arg *arg)
 void
 togglefullscr(const Arg *arg)
 {
+	(void)arg;
   if(selmon->sel)
     setfullscreen(selmon->sel, !selmon->sel->isfullscreen);
 }
@@ -3029,6 +3066,7 @@ togglefullscr(const Arg *arg)
 void
 togglesticky(const Arg *arg)
 {
+	(void)arg;
 	if (!selmon->sel)
 		return;
 	selmon->sel->issticky = !selmon->sel->issticky;
@@ -3106,7 +3144,7 @@ toggleview(const Arg *arg)
 	if (newtagset & ~SPTAGMASK) {
 		selmon->tagset[selmon->seltags] = newtagset;
 
-		if (newtagset == ~0) {
+		if (newtagset == ~0U) {
 			selmon->pertag->prevtag = selmon->pertag->curtag;
 			selmon->pertag->curtag = 0;
 		}
@@ -3189,6 +3227,92 @@ unmapnotify(XEvent *e)
 		else
 			unmanage(c, 0);
 	}
+	dimdirty = 1; /* a closed menu leaves a hole in the sheet */
+}
+
+/* Darken every visible window but the focused and fullscreen ones: one black,
+ * click-through sheet above the top client, shaped to what is to be dimmed. */
+static void
+updatedim(void)
+{
+	Window d1, d2, top = None, *wins = NULL;
+	unsigned int i, num;
+	unsigned long opacity = 0xffffffffULL * inactivedim / 100;
+	XWindowChanges wc = { .stack_mode = Above };
+	XSetWindowAttributes wa = { .override_redirect = True };
+	XWindowAttributes other;
+	XClassHint ch = { "dwm-dim", "dwm-dim" };
+	Region dim, one;
+	Monitor *m;
+	Client *c;
+
+	if (!dimdirty)
+		return;
+	dimdirty = 0;
+	/* with no compositor the sheet would be solid black */
+	if (!inactivedim || !dimsupported || XGetSelectionOwner(dpy, cmatom) == None) {
+		if (dimwin)
+			XUnmapWindow(dpy, dimwin);
+		return;
+	}
+	dim = XCreateRegion();
+	if (XQueryTree(dpy, root, &d1, &d2, &wins, &num)) {
+		XSetErrorHandler(xerrordummy); /* a menu can vanish while being queried */
+		for (i = 0; i < num; i++) { /* bottom to top */
+			XRectangle r;
+			int bright = 0;
+
+			if ((c = wintoclient(wins[i])) && ISVISIBLE(c)) {
+				r = (XRectangle){ c->x, c->y, WIDTH(c), HEIGHT(c) };
+				bright = c == selmon->sel || c->isfullscreen;
+				top = c->win;
+			} else {
+				for (m = mons; m && m->barwin != wins[i]; m = m->next);
+				if (m)
+					r = (XRectangle){ m->wx, m->by, m->ww, bh };
+				else if (wins[i] != dimwin && XGetWindowAttributes(dpy, wins[i], &other)
+				&& other.override_redirect && other.class == InputOutput
+				&& other.map_state == IsViewable) /* menus, notifications */
+					r = (XRectangle){ other.x, other.y, other.width + 2 * other.border_width,
+					                  other.height + 2 * other.border_width };
+				else
+					continue;
+				bright = 1;
+			}
+			one = XCreateRegion();
+			XUnionRectWithRegion(&r, one, one);
+			if (bright)
+				XSubtractRegion(dim, one, dim);
+			else
+				XUnionRegion(dim, one, dim);
+			XDestroyRegion(one);
+		}
+		XSync(dpy, False);
+		XSetErrorHandler(xerror);
+		if (wins)
+			XFree(wins);
+	}
+	if (XEmptyRegion(dim)) {
+		if (dimwin)
+			XUnmapWindow(dpy, dimwin);
+	} else {
+		if (!dimwin) {
+			wa.background_pixel = BlackPixel(dpy, screen);
+			dimwin = XCreateWindow(dpy, root, 0, 0, sw, sh, 0, CopyFromParent,
+				InputOutput, CopyFromParent, CWOverrideRedirect|CWBackPixel, &wa);
+			XSetClassHint(dpy, dimwin, &ch);
+			XShapeCombineRectangles(dpy, dimwin, ShapeInput, 0, 0, NULL, 0, ShapeSet, Unsorted);
+		}
+		XChangeProperty(dpy, dimwin, opacityatom, XA_CARDINAL, 32,
+		                PropModeReplace, (const unsigned char *)&opacity, 1);
+		XShapeCombineRegion(dpy, dimwin, ShapeBounding, 0, 0, dim, ShapeSet);
+		wc.width = sw;
+		wc.height = sh;
+		wc.sibling = top;
+		XConfigureWindow(dpy, dimwin, CWWidth|CWHeight|CWSibling|CWStackMode, &wc);
+		XMapWindow(dpy, dimwin);
+	}
+	XDestroyRegion(dim);
 }
 
 void
@@ -3502,6 +3626,7 @@ sysmontimeout(void)
 void
 togglesysmon(const Arg *arg)
 {
+	(void)arg;
 	showsysmon = !showsysmon;
 	applysysmon();
 	drawbars();
@@ -3741,6 +3866,8 @@ xerror(Display *dpy, XErrorEvent *ee)
 int
 xerrordummy(Display *dpy, XErrorEvent *ee)
 {
+	(void)dpy;
+	(void)ee;
 	return 0;
 }
 
@@ -3749,6 +3876,8 @@ xerrordummy(Display *dpy, XErrorEvent *ee)
 int
 xerrorstart(Display *dpy, XErrorEvent *ee)
 {
+	(void)dpy;
+	(void)ee;
 	die("dwm: another window manager is already running");
 	return -1;
 }
@@ -3756,6 +3885,7 @@ xerrorstart(Display *dpy, XErrorEvent *ee)
 void
 zoom(const Arg *arg)
 {
+	(void)arg;
 	Client *c = selmon->sel;
 
 	if (!selmon->lt[selmon->sellt]->arrange || !c || c->isfloating)
@@ -3774,6 +3904,7 @@ xrdb(const Arg *arg)
 	int refresh, new_lightbar;
 
 	(void)arg;
+	dimdirty = 1;
 	refresh = load_xresources() || baropacity != appliedbaropacity
 	          || (switcheropacity == appliedswitcheropacity
 	          && !strcasecmp(switcherfgcolor, appliedswitcherfg)
@@ -3947,14 +4078,15 @@ loadstatuspalette(XrmDatabase db)
 	}
 }
 
+/* a whole percent from 0 to 100, or -1 when missing or anything else */
 static int
-loadswitcheropacity(XrmDatabase db)
+loadpercent(XrmDatabase db, const char *name, const char *class)
 {
 	XrmValue value;
 	char *type, *end;
 	long percent;
 
-	if (!db || !XrmGetResource(db, "dwm.switcheropacity", "Dwm.Switcheropacity", &type, &value)
+	if (!db || !XrmGetResource(db, name, class, &type, &value)
 	|| !value.addr || strcmp(type, "String"))
 		return -1;
 	percent = strtol(value.addr, &end, 10);
@@ -4008,7 +4140,8 @@ load_xresources(void)
 
 	switcherfgcolor[0] = switcherbgcolor[0] = '\0';
 	baropacity = 0;
-	switcheropacity = loadswitcheropacity(db);
+	switcheropacity = loadpercent(db, "dwm.switcheropacity", "Dwm.Switcheropacity");
+	inactivedim = MAX(loadpercent(db, "dwm.inactivedim", "Dwm.Inactivedim"), 0);
 	if (db) {
 		if (XrmGetResource(db, "dwm.baropacity", "Dwm.Baropacity", &bartype, &barvalue)
 		&& barvalue.addr && !strcmp(bartype, "String") && !strcmp(barvalue.addr, "90"))

@@ -18,7 +18,7 @@ static void tilelayout(Monitor *, int);
 static float adjustmfact(float, float, void (*)(Monitor *));
 
 /* Internals */
-static void getgaps(Monitor *m, int *oh, int *ov, int *ih, int *iv, unsigned int *nc);
+static void getgaps(Monitor *m, int *oh, int *ov, int *ih, int *iv, int *nc);
 static void setgaps(int oh, int ov, int ih, int iv);
 
 /* Settings */
@@ -42,6 +42,7 @@ setgaps(int oh, int ov, int ih, int iv)
 static void
 togglegaps(const Arg *arg)
 {
+	(void)arg;
 	enablegaps = !enablegaps;
 	arrange(NULL);
 }
@@ -49,6 +50,7 @@ togglegaps(const Arg *arg)
 static void
 togglesmartgaps(const Arg *arg)
 {
+	(void)arg;
 	smartgaps = !smartgaps;
 	arrange(NULL);
 }
@@ -56,6 +58,7 @@ togglesmartgaps(const Arg *arg)
 static void
 defaultgaps(const Arg *arg)
 {
+	(void)arg;
 	setgaps(gappoh, gappov, gappih, gappiv);
 }
 
@@ -71,9 +74,9 @@ incrgaps(const Arg *arg)
 }
 
 static void
-getgaps(Monitor *m, int *oh, int *ov, int *ih, int *iv, unsigned int *nc)
+getgaps(Monitor *m, int *oh, int *ov, int *ih, int *iv, int *nc)
 {
-	unsigned int n, oe, ie;
+	int n, oe, ie;
 	oe = ie = enablegaps;
 	Client *c;
 
@@ -91,9 +94,9 @@ getgaps(Monitor *m, int *oh, int *ov, int *ih, int *iv, unsigned int *nc)
 
 /* n is the tiled-client count from getgaps. */
 void
-getfacts(Monitor *m, unsigned int n, int msize, int ssize, float *mf, float *sf, int *mr, int *sr)
+getfacts(Monitor *m, int n, int msize, int ssize, float *mf, float *sf, int *mr, int *sr)
 {
-	unsigned int i, nmaster = m->nmaster;
+	int i, nmaster = m->nmaster;
 	float mfacts, sfacts;
 	int mtotal = 0, stotal = 0;
 
@@ -124,7 +127,7 @@ getfacts(Monitor *m, unsigned int n, int msize, int ssize, float *mf, float *sf,
 static void
 bstack(Monitor *m)
 {
-	unsigned int i, n;
+	int i, n;
 	int mx = 0, my = 0, mh = 0, mw = 0;
 	int sx = 0, sy = 0, sh = 0, sw = 0;
 	float mfacts, sfacts;
@@ -170,7 +173,7 @@ bstack(Monitor *m)
 void
 centeredmaster(Monitor *m)
 {
-	unsigned int i, n;
+	int i, n;
 	int mx = 0, my = 0, mh = 0, mw = 0;
 	int lx = 0, ly = 0, lw = 0, lh = 0;
 	int rx = 0, ry = 0, rw = 0, rh = 0;
@@ -242,10 +245,10 @@ centeredmaster(Monitor *m)
 		} else {
 			/* stack clients are stacked vertically */
 			if ((i - m->nmaster) % 2 ) {
-				resize(c, lx, ly, lw - (2*c->bw), (lh / lfacts) + ((i - 2*m->nmaster) < 2*lrest ? 1 : 0) - (2*c->bw), 0);
+				resize(c, lx, ly, lw - (2*c->bw), (lh / lfacts) + (i >= 2*m->nmaster && i - 2*m->nmaster < 2*lrest) - (2*c->bw), 0);
 				ly += HEIGHT(c) + ih;
 			} else {
-				resize(c, rx, ry, rw - (2*c->bw), (rh / rfacts) + ((i - 2*m->nmaster) < 2*rrest ? 1 : 0) - (2*c->bw), 0);
+				resize(c, rx, ry, rw - (2*c->bw), (rh / rfacts) + (i >= 2*m->nmaster && i - 2*m->nmaster < 2*rrest) - (2*c->bw), 0);
 				ry += HEIGHT(c) + ih;
 			}
 		}
@@ -255,7 +258,7 @@ centeredmaster(Monitor *m)
 void
 centeredfloatingmaster(Monitor *m)
 {
-	unsigned int i, n;
+	int i, n;
 	float mfacts, sfacts;
 	int mrest, srest;
 	int mx = 0, my = 0, mh = 0, mw = 0;
@@ -311,7 +314,7 @@ centeredfloatingmaster(Monitor *m)
 static void
 deck(Monitor *m)
 {
-	unsigned int i, n;
+	int i, n;
 	int mx = 0, my = 0, mh = 0, mw = 0;
 	int sx = 0, sy = 0, sh = 0, sw = 0;
 	float mfacts, sfacts;
@@ -358,7 +361,7 @@ deck(Monitor *m)
 static void
 fibonacci(Monitor *m, int s)
 {
-	unsigned int i, n;
+	int i, n;
 	int nx, ny, nw, nh;
 	int oh, ov, ih, iv;
 	Client *c;
@@ -458,7 +461,7 @@ adjustmfact(float current, float value, void (*layout)(Monitor *))
 static void
 tilelayout(Monitor *m, int rightside)
 {
-	unsigned int i, n;
+	int i, n;
 	int mx = 0, my = 0, mh = 0, mw = 0;
 	int sx = 0, sy = 0, sh = 0, sw = 0;
 	float mfacts, sfacts, layoutmfact;
