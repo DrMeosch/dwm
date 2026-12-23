@@ -35,6 +35,7 @@ case "$1 $2" in
 	while [ $# -gt 0 ] && [ "$1" != --jq ]; do shift; done
 	jq -s '[.[] | {user: {login: .user}, body: .body}]' "$STUB_COMMENTS" | jq -r "$2" ;;
 "issue list")
+	[ -z "$STUB_LIST_FAILS" ] || exit 1
 	case "$*" in
 	*"--author github-actions[bot]"*)
 		if [ -f "$STUB_CREATED" ]; then echo 9; else printf '%s\n' $STUB_ISSUE; fi ;;
@@ -56,7 +57,7 @@ run() {
 	issue=$1; shift
 	: >"$tmp/log"; rm -f "$tmp/created"
 	printf '%s\n' "$@" | jq -s . >"$tmp/prs"
-	PATH="$tmp/bin:$PATH" STUB_LOG="$tmp/log" STUB_PRS="$tmp/prs" STUB_COMMENTS="$tmp/comments" STUB_ISSUE=$issue STUB_CREATED="$tmp/created" \
+	PATH="$tmp/bin:$PATH" STUB_LOG="$tmp/log" STUB_PRS="$tmp/prs" STUB_COMMENTS="$tmp/comments" STUB_ISSUE=$issue STUB_CREATED="$tmp/created" STUB_LIST_FAILS="${STUB_LIST_FAILS-}" \
 		GH_TOKEN=x REPO=o/r sh "$scripts/post-changelog.sh" >/dev/null 2>&1
 }
 posted() { jq -r '.body | split("\n")[0] | capture("pr=(?<n>[0-9]+)").n' "$tmp/comments" | tr '\n' ' '; }
@@ -99,5 +100,10 @@ done
 run '' "$(pr 1 "$fix" '')" "$(pr 2 "$fix" 2026-11-30T23:59:59Z)" "$(pr 3 "$fix" 2026-12-02T00:00:00Z feature)" \
 	"$(pr 4 "$fix" 2026-12-02T00:00:00Z develop master)"
 grep -qE '^issue (create|comment)' "$tmp/log" && fail 'unmerged, old, side-branch and master-sync PRs must not be posted'
+
+rm -f "$tmp/comments"
+STUB_LIST_FAILS=1
+run 5 "$(pr 7 "$fix")" && fail 'a failed issue lookup must fail the run'
+grep -qE '^issue (create|comment)' "$tmp/log" && fail 'a failed issue lookup must not create or post'
 
 echo 'changelog feed: ok'

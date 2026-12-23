@@ -10,14 +10,14 @@ here=$(dirname "$0")
 # PRs merged before this date are either on the issue already or have nothing to list.
 since=2026-12-01
 
-# Open bot-authored "Changelog" issues, oldest first.
-list_issues() {
+# The oldest open bot-authored "Changelog" issue, if any.
+find_issue() {
 	gh issue list --repo "$REPO" --state open --author 'github-actions[bot]' --limit 100 \
 		--json number,title,author \
-		--jq "map(select(.title == \"$title\" and .author.login == \"app/github-actions\")) | sort_by(.number) | .[].number"
+		--jq "map(select(.title == \"$title\" and .author.login == \"app/github-actions\")) | sort_by(.number) | .[0].number // empty"
 }
 
-number=$(list_issues | head -n 1)
+number=$(find_issue)
 posted=
 if [ -n "$number" ]; then
 	# Only the bot's own comments count, and only their first line, so nobody can forge a marker.
@@ -46,7 +46,7 @@ printf '%s\n' "$prs" | while IFS= read -r pr; do
 	if [ -z "$number" ]; then
 		gh issue create --repo "$REPO" --title "$title" \
 			--body 'Running list of the Changelog lines of merged pull requests, one comment per PR.' >/dev/null
-		number=$(list_issues | head -n 1)
+		number=$(find_issue)
 		id=$(gh api "repos/$REPO/issues/$number" --jq .node_id)
 		gh api graphql -f query='mutation($id: ID!) { pinIssue(input: {issueId: $id}) { issue { number } } }' \
 			-f id="$id" >/dev/null || echo "Could not pin issue $number, pin it manually." >&2
