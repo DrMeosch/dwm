@@ -111,6 +111,35 @@ point_at(Window w)
 	XSync(dpy, False);
 }
 
+/* a menu or notification over the centre of the lower of a and b, stacked
+ * between it and the other one, as a raised floating window leaves it */
+static Window
+popup(Window a, Window b, Window *under)
+{
+	XSetWindowAttributes swa = { .override_redirect = True };
+	XWindowChanges wc = { .stack_mode = Above };
+	XWindowAttributes wa;
+	Window d1, d2, *wins = NULL, p, child;
+	unsigned int i, n;
+	int x, y;
+
+	*under = None;
+	XQueryTree(dpy, root, &d1, &d2, &wins, &n);
+	for (i = 0; i < n && !*under; i++)
+		if (wins[i] == a || wins[i] == b)
+			*under = wins[i];
+	XFree(wins);
+	XGetWindowAttributes(dpy, *under, &wa);
+	XTranslateCoordinates(dpy, *under, root, wa.width / 2, wa.height / 2, &x, &y, &child);
+	p = XCreateWindow(dpy, root, x - 20, y - 20, 40, 40, 0, CopyFromParent,
+		InputOutput, CopyFromParent, CWOverrideRedirect, &swa);
+	XMapWindow(dpy, p);
+	wc.sibling = *under;
+	XConfigureWindow(dpy, p, CWSibling|CWStackMode, &wc);
+	XSync(dpy, False);
+	return p;
+}
+
 static Window
 client(void)
 {
@@ -143,7 +172,7 @@ fullscreen(Window w, int on)
 int
 main(int argc, char **argv)
 {
-	Window cm, a, b, c, s, check;
+	Window cm, a, b, c, s, check, menu, under;
 	Atom cmatom, type;
 	XRectangle *r;
 	XineramaScreenInfo *screens;
@@ -217,6 +246,12 @@ main(int argc, char **argv)
 	expect_hidden("an invalid value did not turn dimming off");
 	reload("dwm.inactivedim: 5\n");
 	expect(a, 1, b, 1, c, 0, "dimming did not come back");
+
+	menu = popup(a, b, &under);
+	expect(a, under != a, b, under != b, c, 0, "the sheet covers a menu");
+	XUnmapWindow(dpy, menu);
+	XSync(dpy, False);
+	expect(a, 1, b, 1, c, 0, "the window stayed uncovered after the menu closed");
 
 	XDestroyWindow(dpy, cm);
 	XSync(dpy, False);

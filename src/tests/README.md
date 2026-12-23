@@ -331,7 +331,8 @@ two side-by-side monitors and stands in for the compositor. It verifies that no
 the sheet has that opacity, takes no input and covers every window but the
 focused one as focus moves within and across monitors; that a window made
 fullscreen while unfocused is uncovered and covered again when it leaves
-fullscreen; and that 0, an invalid value or the compositor leaving hides it.
+fullscreen; that a menu stacked below a client is left uncovered until it
+closes; and that 0, an invalid value or the compositor leaving hides it.
 
 `x11.sh` also executes `docs/dwm-light.sh` and `docs/dwm-dark.sh` with stub
 `xfconf-query`, `gsettings` and `atc`, a stub `pkill` that signals only the test

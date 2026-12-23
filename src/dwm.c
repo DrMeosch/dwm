@@ -3227,6 +3227,7 @@ unmapnotify(XEvent *e)
 		else
 			unmanage(c, 0);
 	}
+	dimdirty = 1; /* a closed menu leaves a hole in the sheet */
 }
 
 /* Darken every visible window but the focused and fullscreen ones: one black,
@@ -3239,6 +3240,7 @@ updatedim(void)
 	unsigned long opacity = 0xffffffffULL * inactivedim / 100;
 	XWindowChanges wc = { .stack_mode = Above };
 	XSetWindowAttributes wa = { .override_redirect = True };
+	XWindowAttributes other;
 	XClassHint ch = { "dwm-dim", "dwm-dim" };
 	Region dim, one;
 	Monitor *m;
@@ -3255,6 +3257,7 @@ updatedim(void)
 	}
 	dim = XCreateRegion();
 	if (XQueryTree(dpy, root, &d1, &d2, &wins, &num)) {
+		XSetErrorHandler(xerrordummy); /* a menu can vanish while being queried */
 		for (i = 0; i < num; i++) { /* bottom to top */
 			XRectangle r;
 			int bright = 0;
@@ -3265,9 +3268,15 @@ updatedim(void)
 				top = c->win;
 			} else {
 				for (m = mons; m && m->barwin != wins[i]; m = m->next);
-				if (!m)
+				if (m)
+					r = (XRectangle){ m->wx, m->by, m->ww, bh };
+				else if (wins[i] != dimwin && XGetWindowAttributes(dpy, wins[i], &other)
+				&& other.override_redirect && other.class == InputOutput
+				&& other.map_state == IsViewable) /* menus, notifications */
+					r = (XRectangle){ other.x, other.y, other.width + 2 * other.border_width,
+					                  other.height + 2 * other.border_width };
+				else
 					continue;
-				r = (XRectangle){ m->wx, m->by, m->ww, bh };
 				bright = 1;
 			}
 			one = XCreateRegion();
@@ -3278,6 +3287,8 @@ updatedim(void)
 				XUnionRegion(dim, one, dim);
 			XDestroyRegion(one);
 		}
+		XSync(dpy, False);
+		XSetErrorHandler(xerror);
 		if (wins)
 			XFree(wins);
 	}
