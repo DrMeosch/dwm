@@ -458,7 +458,8 @@ code. This keeps it fast, secure and simple.
 Cleanly terminate the dwm process.
 .TP
 .B SIGUSR2
-Reload colors, border width, bar opacity, and window switcher appearance from
+Reload colors, border width, bar opacity, inactive window dimming, and window
+switcher appearance from
 Xresources without changing the selected tags. To change the bar palette and
 client borders directly, merge their Xresources values before reloading.
 dwm.color0 and dwm.color4 reset to their compiled defaults before each read,
@@ -506,6 +507,19 @@ is 2 pixels by default.
 Set this to 90 to request 90% opacity on every dwm bar. A missing or unsupported
 value restores the palette's default. The light palette requests 92% opacity.
 The dark palette removes the opacity hint and leaves opacity up to the compositor.
+.TP
+.B dwm.inactivedim
+Darkens every window except the focused one, on all monitors, by a whole percent
+from 0 to 100. Fullscreen windows, the bars, menus and the window switcher stay
+bright. A missing, invalid or 0 value turns dimming off. dwm lays one black,
+click\-through window of class
+.B dwm\-dim
+over the inactive windows, so this needs an X11 compositor that honors
+_NET_WM_WINDOW_OPACITY, such as
+.BR xcompmgr (1),
+and Shape 1.1; without them nothing is dimmed. A compositor started after dwm is
+noticed at the next focus or window change. Exclude the class from a
+compositor's shadow and blur effects, if it has any.
 .TP
 .BR dwm.switcherfgcolor ", " dwm.switcherbgcolor
 Set the switcher's foreground and background to #rrggbb colors. The border
