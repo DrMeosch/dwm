@@ -5,7 +5,8 @@ set -eu
 
 awk '
 	BEGIN { RS = "\0" }
-	{ gsub(/\r/, ""); gsub(/<!--([^-]|-[^-]|--[^>])*-->/, ""); body = $0 }
+	# the section ends where the no-mistakes tool appends its own text to the PR body
+	{ sub(/<!-- no-mistakes-pr-appendix:.*/, ""); gsub(/\r/, ""); gsub(/<!--([^-]|-[^-]|--[^>])*-->/, ""); body = $0 }
 	END {
 		n = split(body, lines, "\n")
 		for (i = 1; i <= n; i++) {

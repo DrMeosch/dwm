@@ -49,13 +49,13 @@ install: all
 	@# the sampler counts Intel GPU busy time in the i915 perf PMU, which takes CAP_PERFMON
 	@setcap cap_perfmon=p ${DESTDIR}${PREFIX}/bin/dwmsysmon 2>/dev/null || \
 		echo "dwmsysmon: to show the Intel GPU usage, run as root: setcap cap_perfmon=p ${PREFIX}/bin/dwmsysmon" >&2
-	mkdir -p ${DESTDIR}${MANPREFIX}/man
-	sed "s/VERSION/${VERSION}/g" < src/dwm.1 > ${DESTDIR}${MANPREFIX}/man/dwm.1
-	chmod 644 ${DESTDIR}${MANPREFIX}/man/dwm.1
+	mkdir -p ${DESTDIR}${MANPREFIX}/man1
+	sed "s/VERSION/${VERSION}/g" < src/dwm.1 > ${DESTDIR}${MANPREFIX}/man1/dwm.1
+	chmod 644 ${DESTDIR}${MANPREFIX}/man1/dwm.1
 
 uninstall:
 	rm -f ${DESTDIR}${PREFIX}/bin/dwm ${DESTDIR}${PREFIX}/bin/dwmsysmon\
-		${DESTDIR}${MANPREFIX}/man/dwm.1
+		${DESTDIR}${MANPREFIX}/man1/dwm.1 ${DESTDIR}${MANPREFIX}/man/dwm.1
 
 clean:
 	rm -f dwm dwmsysmon src/dwmsysmon.o src/sensors.o ${OBJ} dwm-${VERSION}.tar.gz *.orig *.rej
