@@ -218,7 +218,7 @@ XRESOURCES
 	if command -v xrandr >/dev/null 2>&1; then
 		for fixture in unplug-sticky unplug-swallowed; do
 			start_xvfb -screen 0 1200x800x24
-			xrandr --setmonitor A 600/150x800/200+0+0 none
+			xrandr --setmonitor A 600/150x800/200+0+0 screen
 			xrandr --setmonitor B 600/150x800/200+600+0 none
 			run_robustness "$fixture"
 			kill -TERM "$server_pid"
@@ -233,7 +233,8 @@ XRESOURCES
 
 	if command -v xrandr >/dev/null 2>&1; then
 		start_xvfb -screen 0 1200x800x24
-		xrandr --setmonitor A 600/150x800/200+0+0 none
+		# taking the screen's output replaces its own monitor, which leaves two
+		xrandr --setmonitor A 600/150x800/200+0+0 screen
 		xrandr --setmonitor B 600/150x800/200+600+0 none
 		PATH=$tmp/bin:$PATH "$tmp/dwm" >"$tmp/dwm-dim.log" 2>&1 &
 		dwm_pid=$!

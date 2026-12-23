@@ -4,6 +4,7 @@
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
+#include <X11/extensions/Xinerama.h>
 #include <X11/extensions/shape.h>
 #include <signal.h>
 #include <stdio.h>
@@ -145,12 +146,16 @@ main(int argc, char **argv)
 	Window cm, a, b, c, s, check;
 	Atom cmatom, type;
 	XRectangle *r;
+	XineramaScreenInfo *screens;
 	unsigned long n, left, *opacity = NULL;
 	unsigned char *data = NULL;
 	int i, format, count, order;
 
 	if (argc != 2 || (dwm = atoi(argv[1])) <= 1 || !(dpy = XOpenDisplay(NULL)))
 		die("usage: dim <dwm pid>");
+	if (!(screens = XineramaQueryScreens(dpy, &count)) || count != 2)
+		die("the server does not have two monitors");
+	XFree(screens);
 	root = DefaultRootWindow(dpy);
 	cmatom = XInternAtom(dpy, "_NET_WM_CM_S0", False);
 	check = XInternAtom(dpy, "_NET_SUPPORTING_WM_CHECK", False);
