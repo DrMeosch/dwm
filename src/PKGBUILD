@@ -7,9 +7,10 @@ url=https://github.com/drmeosch/dwm
 arch=(i686 x86_64)
 license=(MIT)
 makedepends=(git)
-depends=(fontconfig freetype2 libx11 libxcb libxext libxft libxi libxinerama)
+depends=(fontconfig freetype2 libx11 libxcb libxext libxft libxi libxinerama libxrender)
 optdepends=(
 	'dmenu: program launcher'
+	'picom: compositor for the slide between tags, dimming and opacity'
 	'st: terminal emulator')
 provides=($_pkgname)
 conflicts=($_pkgname)

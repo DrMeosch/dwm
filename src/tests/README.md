@@ -38,8 +38,8 @@ never moves a window onto a scratchpad tag and does nothing when no client match
 UTF-8 decoding and drawing API guards, utility error behavior, and
 build/configuration/manpage contracts, including the `selfontweight` selected-tag
 font set, the PKGBUILD source and
-dependencies and the LICENSE file shipped by `make dist`, that editing either
-source included by `config.h` rebuilds `dwm.o`, that `make install` puts the man
+dependencies and the LICENSE file shipped by `make dist`, that editing a
+source that `dwm.c` or `config.h` includes rebuilds `dwm.o`, that `make install` puts the man
 page in `man1` and `make uninstall` removes it, and that `make install`
 and the Arch package's install and upgrade scriptlet give `dwmsysmon` the
 `cap_perfmon=p` (permitted only) capability with a stub `setcap`, and only print how to set it
@@ -333,6 +333,18 @@ focused one as focus moves within and across monitors; that a window made
 fullscreen while unfocused is uncovered and covered again when it leaves
 fullscreen; that a menu stacked below a client is left uncovered until it
 closes; and that 0, an invalid value or the compositor leaving hides it.
+
+The slide checks (`slide.c`, need `xrandr` and XTEST) run on two such monitors
+too, and also stand in for the compositor. `slide model` calls dwm's own
+functions: the movement goes through the same places as the macOS recurrence;
+every frame shows both tags, the old bar, the gap, a sticky window (a shaped one)
+and an open menu where they belong; the last frame is the desktop, pixel by pixel, and as
+dark where a window is inactive; Left on the first tag, Right on the last one and
+any press without a compositor start no slide; a second press goes on or turns
+round on the same sheet and a repeated one waits; another view, a missing frame
+and the time limit end the slide; and only the selected monitor slides.
+`slide <pid>` presses the real keys for a running dwm, holds one down, and lets
+the compositor leave, a monitor go and dwm quit in the middle of a slide.
 
 `x11.sh` also executes `docs/dwm-light.sh` and `docs/dwm-dark.sh` with stub
 `xfconf-query`, `gsettings` and `atc`, a stub `pkill` that signals only the test

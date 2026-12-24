@@ -1381,8 +1381,9 @@ check_fullscreen_properties(Display *dpy, Window root)
 static void
 focus_next(Display *dpy, Window root, Window barrier, const char *step)
 {
-	XEvent ev = {0};
+	XEvent ev;
 
+	memset(&ev, 0, sizeof ev);
 	ev.xkey.type = KeyPress;
 	ev.xkey.display = dpy;
 	ev.xkey.window = ev.xkey.root = root;

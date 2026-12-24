@@ -21,7 +21,9 @@ bash -c '
 	. "$1"
 	[ "$url" = https://github.com/drmeosch/dwm ]
 	[ "${source[0]}" = git+https://github.com/drmeosch/dwm.git ]
-	case " ${depends[*]} " in *" libxinerama "*) ;; *) exit 1 ;; esac
+	for d in libxinerama libxrender; do
+		case " ${depends[*]} " in *" $d "*) ;; *) exit 1 ;; esac
+	done
 	[ "$install" = dwm.install ] && [ -f "$(dirname "$1")/$install" ]
 	[ "$(type -t build)" = function ]
 	[ "$(type -t package)" = function ]
@@ -50,8 +52,8 @@ cp -R "$root"/src/. "$tmp/dist/src/"
 (cd "$tmp/dist" && make dist >/dev/null)
 tar -tzf "$tmp/dist/dwm-$version.tar.gz" | grep -qx "dwm-$version/LICENSE"
 tar -tzf "$tmp/dist/dwm-$version.tar.gz" | grep -qx "dwm-$version/src/config.mk"
-# the sampler and its shared module must ship with dwm, and install must install the sampler
-for f in sysmon.c sysmon.h sensors.c sensors.h dwmsysmon.c dwm.install; do
+# every source must ship, among them the sampler and its shared module; install must install the sampler
+for f in slide.c sysmon.c sysmon.h sensors.c sensors.h dwmsysmon.c dwm.install; do
 	tar -tzf "$tmp/dist/dwm-$version.tar.gz" | grep -qx "dwm-$version/src/$f"
 done
 (cd "$tmp/dist" && make -n install DESTDIR="$tmp/inst" | grep -q 'install -Dm755 \./dwm \./dwmsysmon ')
@@ -59,10 +61,10 @@ done
 [ ! -e "$root/dwm-$version.tar.gz" ]
 [ -s "$root/LICENSE" ]
 
-# Editing either source included by config.h must rebuild dwm.o.
+# Editing a source that dwm.c or config.h includes must rebuild dwm.o.
 touch "$tmp/dist/src/dwm.o"
 (cd "$tmp/dist" && make -q src/dwm.o)
-for f in shiftview.c vanitygaps.c; do
+for f in shiftview.c slide.c vanitygaps.c; do
 	if (cd "$tmp/dist" && make -q -W "src/$f" src/dwm.o); then
 		echo "changing $f did not rebuild dwm.o" >&2
 		exit 1
@@ -115,11 +117,11 @@ fi
 $cc -std=c99 -pedantic -Wall -Wno-unused-function -Wno-deprecated-declarations \
 	-I"$root/src" -D_DEFAULT_SOURCE -D_BSD_SOURCE -D_XOPEN_SOURCE=700L \
 	-DXINERAMA -DVERSION=\"$version\" \
-	$(pkg-config --cflags fontconfig xft x11 x11-xcb xext xi xinerama xcb xcb-res 2>/dev/null || true) \
+	$(pkg-config --cflags fontconfig xft x11 x11-xcb xext xi xinerama xrender xcb xcb-composite xcb-present xcb-res 2>/dev/null || true) \
 	"$root/src/dwm.c" "$root/src/drw.c" "$root/src/borderwidth.c" \
 	"$root/src/selborder.c" \
 	"$root/src/sigusr2.c" "$root/src/sysmon.c" "$root/src/util.c" \
-	$(pkg-config --libs x11 x11-xcb xext xi xinerama xft fontconfig xcb xcb-res 2>/dev/null || true) \
+	$(pkg-config --libs x11 x11-xcb xext xi xinerama xrender xft fontconfig xcb xcb-composite xcb-present xcb-res 2>/dev/null || true) \
 	-lm -o "$tmp/dwm"
 if "$tmp/dwm" -v >"$tmp/version.out" 2>&1; then
 	exit 1
