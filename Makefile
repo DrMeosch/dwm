@@ -14,7 +14,7 @@ all: dwm dwmsysmon
 	${CC} -c ${CFLAGS} $< -o $@
 
 src/borderwidth.o: src/borderwidth.h
-src/dwm.o: src/config.h src/config.mk src/borderwidth.h src/drw.h src/selborder.h src/sigusr2.h src/sysmon.h src/util.h src/shiftview.c src/vanitygaps.c
+src/dwm.o: src/config.h src/config.mk src/borderwidth.h src/drw.h src/selborder.h src/sigusr2.h src/sysmon.h src/util.h src/shiftview.c src/slide.c src/vanitygaps.c
 src/dwmsysmon.o: src/config.mk src/sensors.h src/sysmon.h
 src/sensors.o: src/config.mk src/sensors.h src/sysmon.h
 src/sysmon.o: src/config.mk src/sysmon.h
@@ -38,7 +38,7 @@ dist: clean
 		src/dwm.1 src/drw.h src/util.h src/dwm.c src/drw.c src/util.c\
 		src/borderwidth.c src/borderwidth.h src/selborder.c src/selborder.h src/sigusr2.c src/sigusr2.h\
 		src/sysmon.c src/sysmon.h src/sensors.c src/sensors.h src/dwmsysmon.c src/dwm.install\
-		src/shiftview.c src/vanitygaps.c src/transient.c src/tests dwm-${VERSION}/src
+		src/shiftview.c src/slide.c src/vanitygaps.c src/transient.c src/tests dwm-${VERSION}/src
 	tar -cf dwm-${VERSION}.tar dwm-${VERSION}
 	gzip dwm-${VERSION}.tar
 	rm -rf dwm-${VERSION}

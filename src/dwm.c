@@ -26,6 +26,7 @@
 #include <ctype.h>
 #include <errno.h>
 #include <limits.h>
+#include <math.h>
 #include <poll.h>
 #include <locale.h>
 #include <signal.h>
@@ -53,8 +54,12 @@
 #include <X11/extensions/Xinerama.h>
 #endif /* XINERAMA */
 #include <X11/Xft/Xft.h>
+#include <X11/extensions/Xrender.h>
 #include <X11/Xlib-xcb.h>
+#include <xcb/composite.h>
+#include <xcb/present.h>
 #include <xcb/res.h>
+#include <xcb/xcbext.h>
 
 #include "drw.h"
 #include "borderwidth.h"
@@ -243,6 +248,7 @@ static void grabbuttons(Client *c, int focused);
 static void grabkeys(void);
 static void incnmaster(const Arg *arg);
 static void keypress(XEvent *e);
+static void keyrelease(XEvent *e);
 static void killclient(const Arg *arg);
 static void manage(Window w, XWindowAttributes *wa);
 static void mappingnotify(XEvent *e);
@@ -251,6 +257,7 @@ static void monocle(Monitor *m);
 static void motionnotify(XEvent *e);
 static void movemouse(const Arg *arg);
 static Client *nexttiled(Client *c);
+static long long nowms(void);
 static void pop(Client *c);
 static void propertynotify(XEvent *e);
 static void pushstack(const Arg *arg);
@@ -293,6 +300,7 @@ static int statusblocksig(int x, int evx);
 #endif
 static void sighup(int unused);
 static void sigterm(int unused);
+static void slideview(const Arg *arg);
 static void spawn(const Arg *arg);
 static int stackpos(const Arg *arg);
 static void switchercancel(void);
@@ -369,6 +377,7 @@ static void (*handler[LASTEvent]) (XEvent *) = {
 	[FocusIn] = focusin,
 	[GenericEvent] = switcherevent,
 	[KeyPress] = keypress,
+	[KeyRelease] = keyrelease,
 	[MappingNotify] = mappingnotify,
 	[MapRequest] = maprequest,
 	[MotionNotify] = motionnotify,
@@ -380,6 +389,8 @@ static Atom opacityatom, cmatom;
 static Window dimwin;      /* black sheet darkening the inactive windows */
 static int inactivedim;    /* its opacity in percent, 0 is off */
 static int dimdirty, dimsupported;
+static XKeyEvent released; /* the last key released */
+static int keyrepeat;      /* the key being handled is held down */
 static Atom sysmonatom, sysmonenabledatom;
 static SysmonValues sysmonval = { .cpu = -1, .temp = -1, .gpu = -1 }; /* last published by dwmsysmon; -1, no fans or no samples when unknown */
 static long long sysmonexpire;   /* monotonic ms at which sysmonval goes stale, 0 when none */
@@ -416,6 +427,7 @@ static xcb_connection_t *xcon;
 
 /* configuration, allows nested code to access above variables */
 #include "config.h"
+#include "slide.c"
 
 static char appliedfg[sizeof normfgcolor], appliedbg[sizeof normbgcolor];
 static char appliedswitcherfg[sizeof switcherfgcolor], appliedswitcherbg[sizeof switcherbgcolor];
@@ -729,6 +741,7 @@ cleanup(void)
 	size_t i;
 
 	switchercancel();
+	slidestop();
 	view(&a);
 	selmon->lt[selmon->sellt] = &foo;
 	for (m = mons; m; m = m->next)
@@ -816,8 +829,8 @@ configurenotify(XEvent *e)
 	XConfigureEvent *ev = &e->xconfigure;
 	int dirty;
 
-	/* any other window moving or restacking can change what the sheet must cover */
-	if (ev->window != dimwin)
+	/* any other window moving or restacking can change what the sheets must cover or show */
+	if (ev->window != dimwin && ev->window != slide.win)
 		dimdirty = 1;
 	/* TODO: updategeom handling sucks, needs to be simplified */
 	if (ev->window == root) {
@@ -828,6 +841,7 @@ configurenotify(XEvent *e)
 		sw = ev->width;
 		sh = ev->height;
 		if (updategeom() || dirty) {
+			slidestop();
 			switchercancel();
 			drw_resize(drw, sw, bh);
 			updatebars();
@@ -1758,11 +1772,20 @@ keypress(XEvent *e)
 
 	ev = &e->xkey;
 	keysym = XKeycodeToKeysym(dpy, (KeyCode)ev->keycode, 0);
+	/* a held key repeats as a release and a press at the same time, give or take a little */
+	keyrepeat = ev->keycode == released.keycode && ev->time - released.time < 10;
 	for (i = 0; i < LENGTH(keys); i++)
 		if (keysym == keys[i].keysym
 		&& CLEANMASK(keys[i].mod) == CLEANMASK(ev->state)
 		&& keys[i].func)
 			keys[i].func(&(keys[i].arg));
+	keyrepeat = 0;
+}
+
+void
+keyrelease(XEvent *e)
+{
+	released = e->xkey;
 }
 
 void
@@ -1961,6 +1984,7 @@ movemouse(const Arg *arg)
 	XEvent ev;
 	Time lasttime = 0;
 
+	slidestop(); /* nothing would draw it during the drag */
 	if (!(c = selmon->sel))
 		return;
 	if (c->isfullscreen) /* no support moving fullscreen windows by mouse */
@@ -2182,6 +2206,7 @@ resizemouse(const Arg *arg)
 	XEvent ev;
 	Time lasttime = 0;
 
+	slidestop(); /* nothing would draw it during the drag */
 	if (!(c = selmon->sel))
 		return;
 	if (c->isfullscreen) /* no support resizing fullscreen windows by mouse */
@@ -2234,9 +2259,10 @@ resizemouse(const Arg *arg)
 static void
 raiseclient(Client *c)
 {
-	XWindowChanges wc = { .sibling = switcher.win, .stack_mode = Below };
+	/* a slide's sheet lies below the switcher */
+	XWindowChanges wc = { .sibling = slide.win ? slide.win : switcher.win, .stack_mode = Below };
 
-	if (switcher.win)
+	if (wc.sibling)
 		XConfigureWindow(dpy, c->win, CWSibling|CWStackMode, &wc);
 	else
 		XRaiseWindow(dpy, c->win);
@@ -2292,11 +2318,14 @@ run(void)
 		}
 		if (!running)
 			break;
-		if (dimdirty) {
+		if (sliderun())
+			continue;
+		if (dimdirty && !slide.mon) { /* a slide does this between its frames */
 			updatedim();
 			continue; /* its round trips can queue events */
 		}
-		if (poll(fds, LENGTH(fds), sysmontimeout()) < 0) {
+		/* looking for a shown frame can read an event into XCB's queue, where poll cannot see it */
+		if (poll(fds, LENGTH(fds), slide.mon ? 4 : sysmontimeout()) < 0) {
 			if (errno == EINTR)
 				continue;
 			die("dwm: poll:");
@@ -3270,7 +3299,8 @@ updatedim(void)
 				for (m = mons; m && m->barwin != wins[i]; m = m->next);
 				if (m)
 					r = (XRectangle){ m->wx, m->by, m->ww, bh };
-				else if (wins[i] != dimwin && XGetWindowAttributes(dpy, wins[i], &other)
+				else if (wins[i] != dimwin && wins[i] != slide.win
+				&& XGetWindowAttributes(dpy, wins[i], &other)
 				&& other.override_redirect && other.class == InputOutput
 				&& other.map_state == IsViewable) /* menus, notifications */
 					r = (XRectangle){ other.x, other.y, other.width + 2 * other.border_width,
@@ -3715,6 +3745,8 @@ viewmask(unsigned int mask, Client *target)
 	}
 
 	applypertag(target);
+	if (slide.mon == selmon && selmon->tagset[selmon->seltags] != 1u << slide.target)
+		slidestop(); /* any other view shows at once */
 }
 
 pid_t

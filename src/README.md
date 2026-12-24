@@ -22,6 +22,7 @@ See the keyboard commands in [dwm(1)](dwm.1) and the configurable bindings in [c
 - [hide vacant tags](https://dwm.suckless.org/patches/hide_vacant_tags/) hides tags with no windows.
 - [stacker](https://dwm.suckless.org/patches/stacker/): Move windows up the stack manually (<kbd>super-K/J</kbd>).
 - [shiftview](https://dwm.suckless.org/patches/nextprev/): Cycle through tags (<kbd>super+g/;</kbd>).
+- slide: <kbd>ctrl+alt+left/right</kbd> slides to the neighbouring tag like macOS Spaces. Not a suckless patch; see `dwm.1`.
 - [vanitygaps](https://dwm.suckless.org/patches/vanitygaps/): Gaps allowed across all layouts.
 - [swallow patch](https://dwm.suckless.org/patches/swallow/): if a program run from a terminal would make it inoperable, it temporarily takes its place to save space.
 
