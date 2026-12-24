@@ -352,6 +352,14 @@ model(void)
 	view(&a);
 	CHECK(!slide.mon && !slide.win, "another view did not end the slide");
 	settle();
+	slideview(&left);
+	turn();
+	a.ui = 1 << 0;
+	toggleview(&a);
+	CHECK(!slide.mon && !slide.win, "a toggled tag did not end the slide");
+	a.ui = 1 << 4;
+	view(&a);
+	settle();
 
 	/* a sheet that gets no frames goes */
 	slideview(&left);

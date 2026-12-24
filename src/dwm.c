@@ -3161,6 +3161,8 @@ applypertag(Client *target)
 
 	focusclient(target, !target);
 	arrange(selmon);
+	if (slide.mon == selmon && selmon->tagset[selmon->seltags] != 1u << slide.target)
+		slidestop(); /* any other view shows at once */
 }
 
 void
@@ -3745,8 +3747,6 @@ viewmask(unsigned int mask, Client *target)
 	}
 
 	applypertag(target);
-	if (slide.mon == selmon && selmon->tagset[selmon->seltags] != 1u << slide.target)
-		slidestop(); /* any other view shows at once */
 }
 
 pid_t
