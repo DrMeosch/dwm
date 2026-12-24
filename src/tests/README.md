@@ -38,8 +38,8 @@ never moves a window onto a scratchpad tag and does nothing when no client match
 UTF-8 decoding and drawing API guards, utility error behavior, and
 build/configuration/manpage contracts, including the `selfontweight` selected-tag
 font set, the PKGBUILD source and
-dependencies and the LICENSE file shipped by `make dist`, that editing either
-source included by `config.h` rebuilds `dwm.o`, that `make install` puts the man
+dependencies and the LICENSE file shipped by `make dist`, that editing a
+source that `dwm.c` or `config.h` includes rebuilds `dwm.o`, that `make install` puts the man
 page in `man1` and `make uninstall` removes it, and that `make install`
 and the Arch package's install and upgrade scriptlet give `dwmsysmon` the
 `cap_perfmon=p` (permitted only) capability with a stub `setcap`, and only print how to set it
