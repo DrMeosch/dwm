@@ -1,5 +1,5 @@
 # dwm version
-VERSION = 6.5.2
+VERSION = 6.5.3
 
 # Customize below to fit your system
 
@@ -23,7 +23,7 @@ FREETYPEINC = /usr/include/freetype2
 
 # includes and libs
 INCS = -I${X11INC} -I${FREETYPEINC}
-LIBS = -L${X11LIB} -lX11 -lXi -lXext ${XINERAMALIBS} ${FREETYPELIBS} -lX11-xcb -lxcb -lxcb-res
+LIBS = -L${X11LIB} -lX11 -lXi -lXext ${XINERAMALIBS} ${FREETYPELIBS} -lXrender -lX11-xcb -lxcb -lxcb-composite -lxcb-present -lxcb-res -lm
 
 # Optional compiler optimisations may create smaller binaries and
 # faster code, but increases compile time.
