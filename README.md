@@ -90,9 +90,6 @@ picom &
 `vsync` shows each picture between two refreshes of the screen, so that the
 slide has no tear line. `xcompmgr` works too and looks the same, but it does not
 wait for the screen, so a thin tear line can appear while a tag slides.
-If the wallpaper is painted over windows that did not change (seen with picom
-12.5 and 13), set `use-damage = false;`, at the cost of more load on the graphics
-card, because picom then redraws the whole screen for every change.
 If your configuration turns on shadows, fading, blur or transparent inactive
 windows, exclude the window classes `dwm-slide` and `dwm-dim` from them.
 
