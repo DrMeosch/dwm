@@ -6,11 +6,12 @@ DrMeosch's build of [dwm](https://dwm.suckless.org/) 6.5, based on [Luke Smith's
 
 - Luke's build patches: clickable status bar (statuscmd), scratchpad, bstack/fibonacci/deck/centered-master layouts, vanitygaps, sticky windows, hide-vacant-tags, stacker, shiftview, swallow, true fullscreen. See [`src/README.md`](src/README.md) and [`src/config.h`](src/config.h) for bindings.
 - Cross-tag window switcher: see [<kbd>Ctrl+Esc</kbd> in `dwm(1)`](src/dwm.1) for controls, the application shortcut trade-off, and changing the binding in `src/config.h`.
+- Slide to the next or previous tag with <kbd>Ctrl+Alt+Right</kbd> or <kbd>Ctrl+Alt+Left</kbd>, as macOS slides between Spaces: wallpaper, bar and windows move together, with the same movement and the same black gap. It stops at the first and the last tag. It needs a compositor, see [Compositor](#compositor); without one the tag changes at once.
 - Colored status bar segments ([status2d](https://dwm.suckless.org/patches/status2d/), reimplemented with bounds-checked parsing): `^c#rrggbb^`/`^b#rrggbb^` truecolor codes and `^C<0-15>^`/`^B<0-15>^` codes that follow `dwm.color0`..`dwm.color15`. Clickable status regions (statuscmd) stay aligned. Grammar in [`src/dwm.1`](src/dwm.1).
 - Optional system monitor section centred in the bar (CPU usage with a small graph of its recent samples, plus the CPU temperature and every fan's RPM where the machine reports them, and the GPU usage with its own graph on AMD and Intel GPUs, read without ever waking a sleeping GPU (Intel's needs a capability, see [Intel GPU usage](#intel-gpu-usage)); when a long status text leaves it little room the graphs shrink first, and the section is left out when there is none), off by default: <kbd>super+shift+b</kbd> or `dwm.showsysmon: 1`. A separate sampler, `dwmsysmon`, runs only while the section is shown: dwm starts it when the section is turned on and it exits when the section is turned off. It reads the sensors and publishes the values in a root window property, so dwm only draws them and stays responsive when the sampler or a sensor is missing, slow, stuck or sends garbage (the CPU then shows `-` with an empty graph, and a missing temperature or fan is not shown). See [`src/dwm.1`](src/dwm.1).
 - Xresources colors and settings (`dwm.color0`, `dwm.color4`, `dwm.borderpx`, `dwm.selbordercolor`, and `dwm.color1`..`dwm.color15` for status colors).
 - Live theme reload via [SIGUSR2 in `dwm(1)`](src/dwm.1).
-- Optional darkening of inactive windows on every monitor (`dwm.inactivedim`, needs a compositor; fullscreen windows stay bright). See [`dwm(1)`](src/dwm.1).
+- Optional darkening of inactive windows on every monitor (`dwm.inactivedim`, needs a [compositor](#compositor); fullscreen windows stay bright). See [`dwm(1)`](src/dwm.1).
 - Configurable border width and selected-border color. See the [Xresources settings in `dwm(1)`](src/dwm.1).
 
 ## Layout
@@ -27,7 +28,7 @@ DrMeosch's build of [dwm](https://dwm.suckless.org/) 6.5, based on [Luke Smith's
 
 ## Build and install
 
-The default build requires a C99 compiler and development headers and libraries for X11 (including Xlib-XCB), Xext, Xi, Xft, FreeType, fontconfig, XCB (including XCB RES), and Xinerama.
+The default build requires a C99 compiler and development headers and libraries for X11 (including Xlib-XCB), Xext, Xi, Xft, Xrender, FreeType, fontconfig, XCB (including XCB Composite, Present and RES), and Xinerama.
 
 ```sh
 make                 # build ./dwm
@@ -67,6 +68,29 @@ them open do not wake it or keep it awake: the kernel counts engine busy time
 in software and samples only engines that are already awake.
 
 Source: <https://github.com/DrMeosch/dwm>.
+
+## Compositor
+
+The slide between tags, the darkening of inactive windows and the opacity of the
+bar and the window switcher need an X11 compositor. Recommended is
+[picom](https://github.com/yshui/picom) 12 or later, started in place of
+`xcompmgr` where your X session starts it (for example `~/.xinitrc` or
+`~/.xprofile`):
+
+```sh
+picom --config /dev/null --backend xrender --vsync --no-use-damage &
+```
+
+`--vsync` shows each picture between two refreshes of the screen, so that the
+slide has no tear line. `xcompmgr` works too and looks the same, but it does not
+wait for the screen, so a thin tear line can appear while a tag slides.
+`--no-use-damage` (`use-damage = false` in a configuration) is needed with
+`xrender`: up to version 13 this backend otherwise paints the wallpaper over
+windows that did not change, for example on the other monitor.
+`--config /dev/null` leaves out the configuration file that some distributions
+install, which can turn on shadows, fading and transparent inactive windows. With
+a configuration of your own, exclude the window classes `dwm-slide` and `dwm-dim`
+from such effects.
 
 ## Theme switching
 

@@ -74,8 +74,8 @@ cleanup() {
 }
 trap cleanup EXIT HUP INT TERM
 
-flags=$(pkg-config --cflags x11 xext xi xft fontconfig x11-xcb xcb xcb-res xinerama)
-libs=$(pkg-config --libs x11 xext xi xft fontconfig x11-xcb xcb xcb-res xinerama)
+flags=$(pkg-config --cflags x11 xext xi xft fontconfig x11-xcb xcb xcb-composite xcb-present xcb-res xinerama xrender)
+libs=$(pkg-config --libs x11 xext xi xft fontconfig x11-xcb xcb xcb-composite xcb-present xcb-res xinerama xrender)
 # build_dwm <dwm.c> <output>: config.h is taken from the directory of dwm.c
 build_dwm() {
 	$cc -std=c99 -pedantic -Wall -Wextra -Wno-unused-function \
@@ -119,6 +119,13 @@ if [ "$input_available" -eq 1 ]; then
 		"$root/src/tests/statusclick.c" $libs $input_libs -o "$tmp/statusclick"
 	$cc -std=c99 -pedantic -Wall -Wextra $flags $input_flags \
 		"$root/src/tests/robustness.c" $libs $input_libs -o "$tmp/robustness"
+	$cc -std=c99 -pedantic -Wall -Wextra -Wno-unused-function \
+		-Wno-deprecated-declarations -DDWM_TEST -I"$root/src" \
+		-D_DEFAULT_SOURCE -D_BSD_SOURCE -D_XOPEN_SOURCE=700L -DXINERAMA \
+		-DVERSION=\"6.5\" $flags $input_flags "$root/src/tests/slide.c" "$root/src/drw.c" \
+		"$root/src/borderwidth.c" "$root/src/selborder.c" \
+		"$root/src/sigusr2.c" "$root/src/sysmon.c" "$root/src/util.c" \
+		$libs $input_libs -lm -o "$tmp/slide"
 fi
 $cc -std=c99 -pedantic -Wall -Wextra $flags "$root/src/tests/dim.c" \
 	$libs -o "$tmp/dim"
@@ -248,8 +255,30 @@ XRESOURCES
 		kill -TERM "$server_pid"
 		wait "$server_pid"
 		server_pid=
+
+		for mode in model keys; do
+			start_xvfb -screen 0 1200x800x24
+			xrandr --setmonitor A 600/150x800/200+0+0 screen
+			xrandr --setmonitor B 600/150x800/200+600+0 none
+			if [ "$mode" = model ]; then
+				PATH=$tmp/bin:$PATH "$tmp/slide" model
+			else
+				PATH=$tmp/bin:$PATH "$tmp/dwm" >"$tmp/dwm-slide.log" 2>&1 &
+				dwm_pid=$!
+				if ! "$tmp/slide" "$dwm_pid"; then
+					cat "$tmp/dwm-slide.log" >&2
+					exit 1
+				fi
+				kill -TERM "$dwm_pid"
+				wait "$dwm_pid"
+				dwm_pid=
+			fi
+			kill -TERM "$server_pid"
+			wait "$server_pid"
+			server_pid=
+		done
 	else
-		printf '%s\n' 'X11 dimming checks skipped; xrandr is unavailable'
+		printf '%s\n' 'X11 dimming and slide checks skipped; xrandr is unavailable'
 	fi
 
 	# A config.h that restores Ctrl+Tab must switch with it and leave Ctrl+Esc

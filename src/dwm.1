@@ -216,6 +216,11 @@ Moves to the next tag.
 .B Super\-Shift\-PageDown
 Moves selected window to the next tag.
 .TP
+.B Control\-Alt\-Right, Control\-Alt\-Left
+Slides to the tag on the right or on the left, empty ones included, and does
+nothing on the last or first one. See
+.BR "Sliding between tags" .
+.TP
 .B Super\-a
 Toggle gaps.
 .TP
@@ -261,6 +266,38 @@ Reset gaps to their configured sizes when clicking a client window.
 .TP
 .B Super\-Right click
 Resize focused window while dragging. Tiled windows will be toggled to the floating state.
+.SS Sliding between tags
+The slide moves the wallpaper, the bar and the windows of the selected monitor
+together, as macOS does between Spaces: with the same movement at any refresh
+rate and a black gap of 1/28 of the monitor width between the two tags. Menus,
+notifications and floating sticky windows that nothing covers stand still. The
+tag has changed as soon as the key is pressed, so that typing goes to the new tag
+while it slides in. A second press goes on to the next tag or turns round; a key
+held down moves on whenever the slide has arrived. Every other way to change the
+tag stays immediate and ends a slide.
+.PP
+Sliding needs an X11 compositor and the X extensions Composite, Present and
+Shape 1.1; without them the tag changes at once. dwm draws the slide in a
+click\-through window of class
+.BR dwm\-slide ,
+which goes away with the slide, or after half a second without a new frame.
+Exclude the class from a compositor's shadow, fading and blur effects, if it has
+any. To avoid a tear line, use a compositor that waits for the screen, such as
+.BR picom (1)
+with
+.BR \-\-vsync ,
+which
+.BR xcompmgr (1)
+does not:
+.PP
+.RS
+.nf
+.B picom \-\-config /dev/null \-\-backend xrender \-\-vsync \-\-no\-use\-damage
+.fi
+.RE
+.PP
+Without the last option its xrender backend can paint the wallpaper over windows
+that did not change.
 .SS System monitor
 An optional section in the middle of the bar shows the CPU
 usage, a small graph of its recent samples, the CPU temperature and the

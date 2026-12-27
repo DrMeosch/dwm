@@ -1033,7 +1033,7 @@ static void
 check_status_clicks(const char *status, const int (*clicks)[2], size_t n, const char *what)
 {
 	Monitor m = {0};
-	XEvent ev = {0};
+	XEvent ev;
 	sigset_t set;
 	siginfo_t info;
 	struct timespec none = { 0, 0 };
@@ -1041,6 +1041,7 @@ check_status_clicks(const char *status, const int (*clicks)[2], size_t n, const 
 	size_t i;
 	int got;
 
+	memset(&ev, 0, sizeof ev); /* {0} clears only the first member of a union */
 	sigemptyset(&set);
 	sigaddset(&set, SIGUSR1);
 	sigprocmask(SIG_BLOCK, &set, NULL);

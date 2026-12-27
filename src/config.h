@@ -286,6 +286,8 @@ static const Key keys[] = {
   { MODKEY,			XK_l,      focusmon,               {.i = +1 } },
 	{ MODKEY|ShiftMask,		XK_Right,      tagmon,                 {.i = +1 } },
 
+	{ ControlMask|Mod1Mask,		XK_Left,       slideview,              { .i = -1 } },
+	{ ControlMask|Mod1Mask,		XK_Right,      slideview,              { .i = +1 } },
 	{ MODKEY,			XK_Page_Up,    shiftview,              { .i = -1 } },
 	{ MODKEY|ShiftMask,		XK_Page_Up,    shifttag,               { .i = -1 } },
 	{ MODKEY,			XK_Page_Down,  shiftview,              { .i = +1 } },
