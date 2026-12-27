@@ -282,22 +282,26 @@ click\-through window of class
 .BR dwm\-slide ,
 which goes away with the slide, or after half a second without a new frame.
 Exclude the class from a compositor's shadow, fading and blur effects, if it has
-any. To avoid a tear line, use a compositor that waits for the screen, such as
-.BR picom (1)
-with
-.BR \-\-vsync ,
-which
+any. To avoid a tear line, use a compositor that waits for the screen;
 .BR xcompmgr (1)
-does not:
+does not. Recommended is
+.BR picom (1)
+with this configuration in
+.IR ~/.config/picom/picom.conf :
 .PP
 .RS
 .nf
-.B picom \-\-config /dev/null \-\-backend xrender \-\-vsync \-\-no\-use\-damage
+.B "backend = ""xrender"";"
+.B vsync = true;
+.B use\-damage = true;
 .fi
 .RE
 .PP
-Without the last option its xrender backend can paint the wallpaper over windows
-that did not change.
+If the wallpaper is painted over windows that did not change (seen with picom
+12.5 and 13), set
+.B use\-damage = false
+in that file, at the cost of more load on the graphics card, because picom then
+redraws the whole screen for every change.
 .SS System monitor
 An optional section in the middle of the bar shows the CPU
 usage, a small graph of its recent samples, the CPU temperature and the

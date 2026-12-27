@@ -75,22 +75,26 @@ The slide between tags, the darkening of inactive windows and the opacity of the
 bar and the window switcher need an X11 compositor. Recommended is
 [picom](https://github.com/yshui/picom) 12 or later, started in place of
 `xcompmgr` where your X session starts it (for example `~/.xinitrc` or
-`~/.xprofile`):
+`~/.xprofile`), with this configuration in `~/.config/picom/picom.conf`:
 
-```sh
-picom --config /dev/null --backend xrender --vsync --no-use-damage &
+```
+backend = "xrender";
+vsync = true;
+use-damage = true;
 ```
 
-`--vsync` shows each picture between two refreshes of the screen, so that the
+```sh
+picom &
+```
+
+`vsync` shows each picture between two refreshes of the screen, so that the
 slide has no tear line. `xcompmgr` works too and looks the same, but it does not
 wait for the screen, so a thin tear line can appear while a tag slides.
-`--no-use-damage` (`use-damage = false` in a configuration) is needed with
-`xrender`: up to version 13 this backend otherwise paints the wallpaper over
-windows that did not change, for example on the other monitor.
-`--config /dev/null` leaves out the configuration file that some distributions
-install, which can turn on shadows, fading and transparent inactive windows. With
-a configuration of your own, exclude the window classes `dwm-slide` and `dwm-dim`
-from such effects.
+If the wallpaper is painted over windows that did not change (seen with picom
+12.5 and 13), set `use-damage = false;`, at the cost of more load on the graphics
+card, because picom then redraws the whole screen for every change.
+If your configuration turns on shadows, fading, blur or transparent inactive
+windows, exclude the window classes `dwm-slide` and `dwm-dim` from them.
 
 ## Theme switching
 
