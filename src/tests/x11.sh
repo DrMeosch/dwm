@@ -452,7 +452,7 @@ for tool in xfconf-query gsettings atc; do
 	printf '#!/bin/sh\necho "%s $*" >>"$STUB_LOG"\nexit "${STUB_EXIT:-3}"\n' "$tool" >"$stubs/$tool"
 	chmod +x "$stubs/$tool"
 done
-printf '#!/bin/sh\n[ "$*" = "-USR2 -x dwm" ] || exit 2\nexec kill -USR2 "$STUB_DWM_PID"\n' >"$stubs/pkill"
+printf '#!/bin/sh\n[ "$*" = "-USR2 -x dwm" ] || exit 2\nkill -USR2 "$STUB_DWM_PID"\n' >"$stubs/pkill"
 printf '#!/bin/sh\nfor arg; do printf "%%s\\n" "$arg"; done >"$STUB_NOTIFY"\nexit "${STUB_NOTIFY_EXIT:-0}"\n' >"$stubs/notify-send"
 chmod +x "$stubs/pkill" "$stubs/notify-send"
 theme_fail() {
