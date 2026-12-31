@@ -156,6 +156,7 @@ struct Monitor {
 	int by;               /* bar geometry */
 	int mx, my, mw, mh;   /* screen size */
 	int wx, wy, ww, wh;   /* window area  */
+	int px, py;           /* pointer when focusmon() last left it */
 	int gappih;           /* horizontal gap between windows */
 	int gappiv;           /* vertical gap between windows */
 	int gappoh;           /* horizontal outer gaps */
@@ -308,6 +309,7 @@ static void switcherdraw(void);
 static void updateswitcheropacity(void);
 static void switcherremoved(Window win);
 static void switcherevent(XEvent *e);
+static void suppressenters(void);
 static void tag(const Arg *arg);
 static void tagmon(const Arg *arg);
 static void togglebar(const Arg *arg);
@@ -407,6 +409,7 @@ static Drw *drw;
 static Fnt *selfonts;
 static Monitor *mons, *selmon, *pointermon, *rootmotionmon;
 static unsigned long enterbefore;
+static unsigned long motionbefore;
 static Window root, wmcheckwin;
 
 static int switcherxi, switcherkeyboard, switcherxkb;
@@ -1500,12 +1503,22 @@ focusin(XEvent *e)
 void
 focusmon(const Arg *arg)
 {
-	Monitor *m;
+	Monitor *m, *p;
+	int x, y;
 
 	if (!mons->next)
 		return;
 	if ((m = dirtomon(arg->i)) == selmon)
 		return;
+	if (getrootptr(&x, &y) && (p = pointtomon(x, y)) != m) {
+		p->px = x;
+		p->py = y;
+		XWarpPointer(dpy, None, root, 0, 0, 0, 0, m->px, m->py);
+		/* motion from before now must not select a monitor that was left again */
+		pointermon = rootmotionmon = m;
+		motionbefore = XNextRequest(dpy);
+		suppressenters(); /* keep the monitor's selected window */
+	}
 	unfocus(selmon->sel, 0);
 	selmon = m;
 	focus(NULL);
@@ -1955,7 +1968,7 @@ motionnotify(XEvent *e)
 	Monitor *m, *workmon, *target = NULL;
 	XMotionEvent *ev = &e->xmotion;
 
-	if (ev->window != root)
+	if (ev->window != root || ev->serial < motionbefore)
 		return;
 	m = pointtomon(ev->x_root, ev->y_root);
 	workmon = recttomon(ev->x_root, ev->y_root, 1, 1);
@@ -3448,6 +3461,8 @@ updategeom(void)
 				m->my = m->wy = unique[i].y_org;
 				m->mw = m->ww = unique[i].width;
 				m->mh = m->wh = unique[i].height;
+				m->px = m->mx + m->mw / 2;
+				m->py = m->my + m->mh / 2;
 				updatebarpos(m);
 			}
 		/* removed monitors if n > nn */
