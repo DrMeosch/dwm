@@ -281,6 +281,28 @@ XRESOURCES
 		printf '%s\n' 'X11 dimming and slide checks skipped; xrandr is unavailable'
 	fi
 
+	# Three monitors, one below another, where Super+h/l takes the pointer along.
+	if command -v xrandr >/dev/null 2>&1; then
+		start_xvfb -screen 0 1200x900x24
+		xrandr --setmonitor A 600/150x400/100+0+0 screen
+		xrandr --setmonitor B 600/150x400/100+600+0 none
+		xrandr --setmonitor C 600/150x500/125+0+400 none
+		PATH=$tmp/bin:$PATH "$tmp/dwm" >"$tmp/dwm-pointer.log" 2>&1 &
+		dwm_pid=$!
+		if ! "$tmp/input" pointer; then
+			cat "$tmp/dwm-pointer.log" >&2
+			exit 1
+		fi
+		kill -TERM "$dwm_pid"
+		wait "$dwm_pid"
+		dwm_pid=
+		kill -TERM "$server_pid"
+		wait "$server_pid"
+		server_pid=
+	else
+		printf '%s\n' 'X11 pointer monitor switch checks skipped; xrandr is unavailable'
+	fi
+
 	# A config.h that restores Ctrl+Tab must switch with it and leave Ctrl+Esc
 	# to applications.
 	mkdir "$tmp/tab-config"

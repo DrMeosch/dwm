@@ -134,6 +134,13 @@ UTF-8 `_NET_WM_NAME`; without any UTF-8 locale it skips `titles` and says so.
   constrain a floating client, and replacing or deleting `WM_NORMAL_HINTS`
   removes the old constraints.
 
+`input pointer` (needs `xrandr`) runs a fresh dwm on three RandR monitors, one
+below another. `Super+h` and `Super+l` must take the pointer to the centre of a
+monitor on the first visit and to where they left it afterwards, keep that
+monitor's focused window, keep typing off the other monitors when the target is
+empty, end on the right monitor when both are queued, and forget the place when
+the monitor's size changes.
+
 The robustness checks (`robustness.c`, with XTEST) start a fresh dwm on two
 monitors for each fixture, as a failing one may end dwm. The `unplug-` ones need
 `xrandr`, which sets up two side-by-side RandR monitors in Xvfb and removes them:
