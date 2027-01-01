@@ -47,7 +47,7 @@ bash -c '
 
 # make dist, run in a scratch copy, must ship the license and leave the repo alone.
 mkdir -p "$tmp/dist/src"
-cp "$root/Makefile" "$root/LICENSE" "$tmp/dist/"
+cp -R "$root/Makefile" "$root/LICENSE" "$root/scripts" "$tmp/dist/"
 cp -R "$root"/src/. "$tmp/dist/src/"
 (cd "$tmp/dist" && make dist >/dev/null)
 tar -tzf "$tmp/dist/dwm-$version.tar.gz" | grep -qx "dwm-$version/LICENSE"
@@ -57,6 +57,7 @@ for f in slide.c sysmon.c sysmon.h sensors.c sensors.h dwmsysmon.c dwm.install; 
 	tar -tzf "$tmp/dist/dwm-$version.tar.gz" | grep -qx "dwm-$version/src/$f"
 done
 (cd "$tmp/dist" && make -n install DESTDIR="$tmp/inst" | grep -q 'install -Dm755 \./dwm \./dwmsysmon ')
+tar -tzf "$tmp/dist/dwm-$version.tar.gz" | grep -qx "dwm-$version/scripts/map-touchscreen.sh"
 [ ! -e "$tmp/dist/dwm-$version" ]
 [ ! -e "$root/dwm-$version.tar.gz" ]
 [ -s "$root/LICENSE" ]
@@ -75,7 +76,7 @@ done
 # how to give it when that fails; the Arch package does the same after installing or
 # upgrading, which drops it. setcap is a stub that logs its arguments or fails.
 mkdir -p "$tmp/inst/src" "$tmp/inst/stub"
-cp "$root/Makefile" "$tmp/inst/"
+cp -R "$root/Makefile" "$root/scripts" "$tmp/inst/"
 cp "$root/src/config.mk" "$root/src/dwm.1" "$tmp/inst/src/"
 : > "$tmp/inst/dwm"
 : > "$tmp/inst/dwmsysmon"
@@ -85,6 +86,7 @@ chmod +x "$tmp/inst/stub/setcap"
 	>/dev/null 2>"$tmp/inst/err")
 [ "$(cat "$tmp/inst/setcap.log")" = "cap_perfmon=p $tmp/inst/root/usr/bin/dwmsysmon" ]
 [ ! -s "$tmp/inst/err" ]
+[ -x "$tmp/inst/root/usr/bin/map-touchscreen.sh" ]
 # man looks for section 1 pages in man1; uninstall also drops the page older builds put in man
 [ -s "$tmp/inst/root/usr/share/man/man1/dwm.1" ]
 mkdir -p "$tmp/inst/root/usr/share/man/man"

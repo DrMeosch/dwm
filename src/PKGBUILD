@@ -1,6 +1,6 @@
 _pkgname=dwm
 pkgname=$_pkgname-drmeosch-git
-pkgver=6.5.3
+pkgver=6.5.4
 pkgrel=1
 pkgdesc="DrMeosch's build of dwm"
 url=https://github.com/drmeosch/dwm
@@ -11,7 +11,9 @@ depends=(fontconfig freetype2 libx11 libxcb libxext libxft libxi libxinerama lib
 optdepends=(
 	'dmenu: program launcher'
 	'picom: compositor for the slide between tags, dimming and opacity'
-	'st: terminal emulator')
+	'st: terminal emulator'
+	'xorg-xev: map-touchscreen.sh, to see monitor changes'
+	'xorg-xinput: map-touchscreen.sh, to map the touch screen')
 provides=($_pkgname)
 conflicts=($_pkgname)
 install=dwm.install

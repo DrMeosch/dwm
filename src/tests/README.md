@@ -43,7 +43,8 @@ source that `dwm.c` or `config.h` includes rebuilds `dwm.o`, that `make install`
 page in `man1` and `make uninstall` removes it, and that `make install`
 and the Arch package's install and upgrade scriptlet give `dwmsysmon` the
 `cap_perfmon=p` (permitted only) capability with a stub `setcap`, and only print how to set it
-when that fails, without failing themselves.
+when that fails, without failing themselves, and that
+`make dist` ships and `make install` installs `scripts/map-touchscreen.sh`.
 
 The state and geometry checks are headless and never execute configured desktop
 commands. If Xvfb, `xdpyinfo`, `xrdb`, and `pkg-config` are available, `run.sh`
@@ -561,6 +562,11 @@ sampler must exit and remove its value, and a sampler started after dwm is gone
 must not linger.
 
 SIGUSR1 stays reserved for dwmblocks; SIGUSR2 requests the Xresources reload.
+
+`touchscreen.sh` runs `scripts/map-touchscreen.sh` with stub `xinput`, `xev` and
+`udevadm`: it maps at start, although that fails, and once after each burst of
+events, ends with `xev` without leaving `udevadm` running, and prints its usage
+when an argument is missing. No X server or touch device is involved.
 
 `changelog.sh` feeds sample PR bodies to `.github/scripts/check-changelog.sh`, the
 script behind the `PR changelog` workflow: a non-empty `## Changelog` section
