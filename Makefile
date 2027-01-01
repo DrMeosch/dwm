@@ -34,6 +34,7 @@ test:
 dist: clean
 	mkdir -p dwm-${VERSION}/src
 	cp Makefile LICENSE dwm-${VERSION}
+	cp -R scripts dwm-${VERSION}
 	cp -R src/README.md src/config.mk src/config.h src/PKGBUILD\
 		src/dwm.1 src/drw.h src/util.h src/dwm.c src/drw.c src/util.c\
 		src/borderwidth.c src/borderwidth.h src/selborder.c src/selborder.h src/sigusr2.c src/sigusr2.h\
@@ -45,7 +46,7 @@ dist: clean
 
 install: all
 	mkdir -p ${DESTDIR}${PREFIX}/bin
-	install -Dm755 ./dwm ./dwmsysmon ${DESTDIR}${PREFIX}/bin
+	install -Dm755 ./dwm ./dwmsysmon ./scripts/map-touchscreen.sh ${DESTDIR}${PREFIX}/bin
 	@# the sampler counts Intel GPU busy time in the i915 perf PMU, which takes CAP_PERFMON
 	@setcap cap_perfmon=p ${DESTDIR}${PREFIX}/bin/dwmsysmon 2>/dev/null || \
 		echo "dwmsysmon: to show the Intel GPU usage, run as root: setcap cap_perfmon=p ${PREFIX}/bin/dwmsysmon" >&2
@@ -55,6 +56,7 @@ install: all
 
 uninstall:
 	rm -f ${DESTDIR}${PREFIX}/bin/dwm ${DESTDIR}${PREFIX}/bin/dwmsysmon\
+		${DESTDIR}${PREFIX}/bin/map-touchscreen.sh\
 		${DESTDIR}${MANPREFIX}/man1/dwm.1 ${DESTDIR}${MANPREFIX}/man/dwm.1
 
 clean:

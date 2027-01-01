@@ -11,7 +11,9 @@ depends=(fontconfig freetype2 libx11 libxcb libxext libxft libxi libxinerama lib
 optdepends=(
 	'dmenu: program launcher'
 	'picom: compositor for the slide between tags, dimming and opacity'
-	'st: terminal emulator')
+	'st: terminal emulator'
+	'xorg-xev: map-touchscreen.sh, to see monitor changes'
+	'xorg-xinput: map-touchscreen.sh, to map the touch screen')
 provides=($_pkgname)
 conflicts=($_pkgname)
 install=dwm.install
