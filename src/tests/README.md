@@ -43,7 +43,8 @@ source that `dwm.c` or `config.h` includes rebuilds `dwm.o`, that `make install`
 page in `man1` and `make uninstall` removes it, and that `make install`
 and the Arch package's install and upgrade scriptlet give `dwmsysmon` the
 `cap_perfmon=p` (permitted only) capability with a stub `setcap`, and only print how to set it
-when that fails, without failing themselves.
+when that fails, without failing themselves, and that
+`make dist` ships and `make install` installs `scripts/map-touchscreen.sh`.
 
 The state and geometry checks are headless and never execute configured desktop
 commands. If Xvfb, `xdpyinfo`, `xrdb`, and `pkg-config` are available, `run.sh`
@@ -133,6 +134,13 @@ UTF-8 `_NET_WM_NAME`; without any UTF-8 locale it skips `titles` and says so.
 - `size-hints`: live minimum, maximum, base, increment and aspect hints
   constrain a floating client, and replacing or deleting `WM_NORMAL_HINTS`
   removes the old constraints.
+
+`input pointer` (needs `xrandr`) runs a fresh dwm on three RandR monitors, one
+below another. `Super+h` and `Super+l` must take the pointer to the centre of a
+monitor on the first visit and to where they left it afterwards, keep that
+monitor's focused window, keep typing off the other monitors when the target is
+empty, end on the right monitor when both are queued, and forget the place when
+the monitor's size changes.
 
 The robustness checks (`robustness.c`, with XTEST) start a fresh dwm on two
 monitors for each fixture, as a failing one may end dwm. The `unplug-` ones need
@@ -554,6 +562,11 @@ sampler must exit and remove its value, and a sampler started after dwm is gone
 must not linger.
 
 SIGUSR1 stays reserved for dwmblocks; SIGUSR2 requests the Xresources reload.
+
+`touchscreen.sh` runs `scripts/map-touchscreen.sh` with stub `xinput`, `xev` and
+`udevadm`: it maps at start, although that fails, and once after each burst of
+events, ends with `xev` without leaving `udevadm` running, and prints its usage
+when an argument is missing. No X server or touch device is involved.
 
 `changelog.sh` feeds sample PR bodies to `.github/scripts/check-changelog.sh`, the
 script behind the `PR changelog` workflow: a non-empty `## Changelog` section

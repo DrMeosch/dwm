@@ -2215,6 +2215,113 @@ out:
 	XFree(heads);
 }
 
+static int
+wait_pointer(Display *dpy, Window root, int x, int y)
+{
+	Window w;
+	int i, rx = -1, ry = -1, wx, wy;
+	unsigned int mask;
+
+	for (i = 0; i < 80; i++) {
+		XQueryPointer(dpy, root, &w, &w, &rx, &ry, &wx, &wy, &mask);
+		if (rx == x && ry == y)
+			return 1;
+		pause_millis(25);
+	}
+	fprintf(stderr, "pointer is at %d,%d\n", rx, ry);
+	return 0;
+}
+
+static void
+move_pointer(Display *dpy, int x, int y)
+{
+	XTestFakeMotionEvent(dpy, DefaultScreen(dpy), x, y, CurrentTime);
+	XFlush(dpy);
+}
+
+/* Monitors A (0,0 600x400) and B (600,0 600x400) side by side, C (0,400 600x500)
+ * below A: Super+h/l takes the pointer along, to where it was left there. */
+static void
+test_pointer(Display *dpy, Window root)
+{
+	KeyCode super = XKeysymToKeycode(dpy, XK_Super_L), x = XKeysymToKeycode(dpy, XK_x);
+	XEvent ev = {0};
+	Window a, b1, b2;
+	int i;
+
+	for (i = 0; i < 80 && !wm_running(dpy, root); i++)
+		pause_millis(25);
+	move_pointer(dpy, 100, 200);
+	a = create_client(dpy, root, "A", 0);
+	CHECK(wait_active(dpy, root, a), "the window on A was not focused");
+
+	key(dpy, XK_l, 0);
+	CHECK(wait_pointer(dpy, root, 900, 200), "a first visit to B did not put the pointer in its centre");
+	b1 = create_client(dpy, root, "B1", 0);
+	CHECK(wait_active(dpy, root, b1), "the first window on B was not focused");
+	b2 = create_client(dpy, root, "B2", 0); /* the new master, right of B1 */
+	CHECK(wait_active(dpy, root, b2), "the second window on B was not focused");
+	move_pointer(dpy, 700, 100);
+	CHECK(wait_active(dpy, root, b1), "the pointer did not focus the left window on B");
+	key(dpy, XK_j, 0);
+	CHECK(wait_active(dpy, root, b2), "could not focus the window away from the pointer");
+
+	key(dpy, XK_l, 0);
+	CHECK(wait_pointer(dpy, root, 300, 650), "the pointer did not reach the monitor below");
+	CHECK(wait_active(dpy, root, None), "the empty monitor has a focused window");
+	XSync(dpy, True);
+	XTestFakeKeyEvent(dpy, x, True, CurrentTime);
+	XTestFakeKeyEvent(dpy, x, False, CurrentTime);
+	XFlush(dpy);
+	CHECK(!wait_for_input(dpy, a, KeyPress, x, 0), "typing on an empty monitor reached another one");
+	move_pointer(dpy, 50, 850);
+
+	key(dpy, XK_l, 0);
+	CHECK(wait_pointer(dpy, root, 100, 200) && wait_active(dpy, root, a),
+	      "the pointer did not return to its place on A");
+	key(dpy, XK_l, 0);
+	CHECK(wait_pointer(dpy, root, 700, 100), "the pointer did not return to its place on B");
+	pause_millis(100);
+	CHECK(active_window(dpy, root) == b2, "the returning pointer took the focus from B's window");
+	key(dpy, XK_h, 0);
+	CHECK(wait_pointer(dpy, root, 100, 200), "Super+h did not take the pointer to A");
+	key(dpy, XK_h, 0);
+	CHECK(wait_pointer(dpy, root, 50, 850), "the pointer did not return to its place on C");
+	key(dpy, XK_l, 0);
+	CHECK(wait_active(dpy, root, a), "could not return to A");
+
+	/* Both keys are queued before dwm moves the pointer. A takes its own motion
+	 * events, so none on the root window follows the one from the visit to B. */
+	XSelectInput(dpy, a, KeyPressMask | PointerMotionMask);
+	XGrabServer(dpy);
+	XTestFakeKeyEvent(dpy, super, True, CurrentTime);
+	for (i = 0; i < 2; i++) {
+		KeyCode code = XKeysymToKeycode(dpy, i ? XK_h : XK_l);
+
+		XTestFakeKeyEvent(dpy, code, True, CurrentTime);
+		XTestFakeKeyEvent(dpy, code, False, CurrentTime);
+	}
+	XTestFakeKeyEvent(dpy, super, False, CurrentTime);
+	XUngrabServer(dpy);
+	XFlush(dpy);
+	pause_millis(300);
+	CHECK(wait_pointer(dpy, root, 100, 200) && active_window(dpy, root) == a,
+	      "a quick visit to B and back left B selected");
+
+	/* a monitor whose size changed forgets the old place */
+	CHECK(system("xrandr --delmonitor C && xrandr --setmonitor C 600/150x460/115+0+400 none") == 0,
+	      "xrandr could not resize monitor C");
+	ev.xconfigure.type = ConfigureNotify;
+	ev.xconfigure.event = ev.xconfigure.window = root;
+	ev.xconfigure.width = 1200;
+	ev.xconfigure.height = 900;
+	XSendEvent(dpy, root, False, StructureNotifyMask, &ev);
+	XSync(dpy, False);
+	pause_millis(300);
+	key(dpy, XK_h, 0);
+	CHECK(wait_pointer(dpy, root, 300, 630), "a resized monitor did not get the pointer in its centre");
+}
+
 int
 main(int argc, char **argv)
 {
@@ -2233,6 +2340,13 @@ main(int argc, char **argv)
 		return EXIT_FAILURE;
 	}
 	root = DefaultRootWindow(dpy);
+	if (argc == 2 && !strcmp(argv[1], "pointer")) {
+		test_pointer(dpy, root);
+		XCloseDisplay(dpy);
+		if (!failures)
+			puts("X11 pointer monitor switch checks passed");
+		return failures ? EXIT_FAILURE : EXIT_SUCCESS;
+	}
 	if (argc == 3 && !strcmp(argv[1], "switcher-appearance")) {
 		char *end;
 		long pid = strtol(argv[2], &end, 10);

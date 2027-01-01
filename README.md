@@ -20,6 +20,7 @@ DrMeosch's build of [dwm](https://dwm.suckless.org/) 6.5, based on [Luke Smith's
 | --- | --- |
 | `src/` | dwm sources, `config.h`, `config.mk`, man page, `PKGBUILD` |
 | `src/tests/` | Regression checks (see [`src/tests/README.md`](src/tests/README.md)) |
+| `scripts/map-touchscreen.sh` | Keeps a touch screen on its own panel, see [Touch screen](#touch-screen-with-several-monitors) |
 | `docs/dwm-dark.sh`, `docs/dwm-light.sh` | Switch GTK/xfconf theme, merge Xresources (`dwm.*` plus `dmenu.color0`/`dmenu.color4`), then `pkill -USR2 -x dwm` |
 | `src/dwmsysmon.c`, `src/sensors.c`, `src/sysmon.c` | System monitor sampler, its temperature, fan and GPU sources, and the shared value format |
 | `Makefile` | Top-level build, test, install, and dist targets |
@@ -92,6 +93,36 @@ slide has no tear line. `xcompmgr` works too and looks the same, but it does not
 wait for the screen, so a thin tear line can appear while a tag slides.
 If your configuration turns on shadows, fading, blur or transparent inactive
 windows, exclude the window classes `dwm-slide` and `dwm-dim` from them.
+
+## Touch screen with several monitors
+
+X spreads a touch screen over the whole desktop, so that with an external
+monitor connected a touch on the laptop's panel acts somewhere else.
+[`scripts/map-touchscreen.sh`](scripts/map-touchscreen.sh) ties the touch screen
+to one output, when it starts and again after every monitor change and newly
+appearing input device.
+
+Find the two names, with the external monitor connected:
+
+```sh
+xinput list --short       # the touch device
+xrandr --listmonitors     # the laptop panel, usually eDP-1
+```
+
+Then start the script at login, in `~/.xprofile` or `~/.xinitrc`, before the
+line that starts dwm, with your names in place of these:
+
+```sh
+map-touchscreen.sh "ACME Touch Panel" eDP-1 &
+```
+
+`make install` and the Arch package put the script next to `dwm`. It needs
+`bash`, `xinput`, `xev` and `udevadm`; on Arch, install `xorg-xinput` and
+`xorg-xev` (optional dependencies of the package), on Debian and Ubuntu
+`xinput` and `x11-utils`. It ends with the X session. A device or output that is
+missing at login is reported by `xinput` on stderr and mapped at the next monitor
+or input device change. Start it once per touch device; a pen that shows up as a
+separate device needs a second line.
 
 ## Theme switching
 
