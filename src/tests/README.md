@@ -49,7 +49,8 @@ when that fails, without failing themselves, and that
 `touchscreen.sh` runs `scripts/map-touchscreen.sh` with stubs for the X tools and
 `udevadm`. It must map once at the start and once per burst of events, give turned
 and mirrored panels the matrix that `xinput map-to-output` would set, leave the
-mapping alone while the panel is off, and end with the X session. It may make only
+mapping alone while the panel is off, end with the X session, and print its usage
+when an argument is missing. It may make only
 the listed calls: `xev -event randr`, `xinput map-to-output` and `xrandr` without
 `--current` make the X server ask the monitors again, which blocks it and, with a
 monitor that is just being switched, causes the next event. Xvfb has no such
@@ -574,11 +575,6 @@ sampler must exit and remove its value, and a sampler started after dwm is gone
 must not linger.
 
 SIGUSR1 stays reserved for dwmblocks; SIGUSR2 requests the Xresources reload.
-
-`touchscreen.sh` runs `scripts/map-touchscreen.sh` with stub `xinput`, `xev` and
-`udevadm`: it maps at start, although that fails, and once after each burst of
-events, ends with `xev` without leaving `udevadm` running, and prints its usage
-when an argument is missing. No X server or touch device is involved.
 
 `changelog.sh` feeds sample PR bodies to `.github/scripts/check-changelog.sh`, the
 script behind the `PR changelog` workflow: a non-empty `## Changelog` section
