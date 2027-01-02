@@ -99,8 +99,9 @@ windows, exclude the window classes `dwm-slide` and `dwm-dim` from them.
 X spreads a touch screen over the whole desktop, so that with an external
 monitor connected a touch on the laptop's panel acts somewhere else.
 [`scripts/map-touchscreen.sh`](scripts/map-touchscreen.sh) ties the touch screen
-to one output, when it starts and again after every monitor change and newly
-appearing input device.
+to one output, when it starts and again after every change of the monitor layout
+and newly appearing input device. Your layout scripts (`xrandr`, `arandr`) need
+not restart it.
 
 Find the two names, with the external monitor connected:
 
@@ -117,12 +118,12 @@ map-touchscreen.sh "ACME Touch Panel" eDP-1 &
 ```
 
 `make install` and the Arch package put the script next to `dwm`. It needs
-`bash`, `xinput`, `xev` and `udevadm`; on Arch, install `xorg-xinput` and
-`xorg-xev` (optional dependencies of the package), on Debian and Ubuntu
-`xinput` and `x11-utils`. It ends with the X session. A device or output that is
-missing at login is reported by `xinput` on stderr and mapped at the next monitor
-or input device change. Start it once per touch device; a pen that shows up as a
-separate device needs a second line.
+`bash`, `xinput`, `xrandr`, `xev` and `udevadm`; on Arch, install `xorg-xinput`,
+`xorg-xrandr` and `xorg-xev` (optional dependencies of the package), on Debian
+and Ubuntu `xinput`, `x11-xserver-utils` and `x11-utils`. It ends with the X
+session. A device or output that is missing is reported on stderr and mapped at
+the next layout or input device change. Start it once per touch device; a pen
+that shows up as a separate device needs a second line.
 
 ## Theme switching
 

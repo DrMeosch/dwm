@@ -46,6 +46,19 @@ and the Arch package's install and upgrade scriptlet give `dwmsysmon` the
 when that fails, without failing themselves, and that
 `make dist` ships and `make install` installs `scripts/map-touchscreen.sh`.
 
+`touchscreen.sh` runs `scripts/map-touchscreen.sh` with stubs for the X tools and
+`udevadm`. It must map once at the start and once per burst of events, give turned
+and mirrored panels the matrix that `xinput map-to-output` would set, leave the
+mapping alone while the panel is off, end with the X session, and print its usage
+when an argument is missing. It may make only
+the listed calls: `xev -event randr`, `xinput map-to-output` and `xrandr` without
+`--current` make the X server ask the monitors again, which blocks it and, with a
+monitor that is just being switched, causes the next event. Xvfb has no such
+monitors, so that loop itself is not part of the check. If Xvfb, `xinput`, `xev`
+and `xrandr` are available, the script also runs with these against a private
+Xvfb, where it must follow a change of the desktop's size; otherwise this part is
+reported as skipped.
+
 The state and geometry checks are headless and never execute configured desktop
 commands. If Xvfb, `xdpyinfo`, `xrdb`, and `pkg-config` are available, `run.sh`
 also starts a private X server and the production `dwm` event loop. When the
@@ -562,11 +575,6 @@ sampler must exit and remove its value, and a sampler started after dwm is gone
 must not linger.
 
 SIGUSR1 stays reserved for dwmblocks; SIGUSR2 requests the Xresources reload.
-
-`touchscreen.sh` runs `scripts/map-touchscreen.sh` with stub `xinput`, `xev` and
-`udevadm`: it maps at start, although that fails, and once after each burst of
-events, ends with `xev` without leaving `udevadm` running, and prints its usage
-when an argument is missing. No X server or touch device is involved.
 
 `changelog.sh` feeds sample PR bodies to `.github/scripts/check-changelog.sh`, the
 script behind the `PR changelog` workflow: a non-empty `## Changelog` section

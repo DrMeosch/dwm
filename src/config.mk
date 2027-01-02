@@ -1,5 +1,5 @@
 # dwm version
-VERSION = 6.5.4
+VERSION = 6.5.5
 
 # Customize below to fit your system
 
