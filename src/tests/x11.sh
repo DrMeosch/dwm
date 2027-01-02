@@ -143,6 +143,8 @@ $cc -std=c99 -pedantic -Wall -Wextra -D_DEFAULT_SOURCE \
 
 # Let Xvfb pick a free display and report it on fd 3, so a stale or concurrent
 # server is never mistaken for this one.
+# Its exit status does not count, as Xvfb 26.1 crashes on exit with two screens; a
+# server that died before fails the kill.
 start_xvfb() {
 	: >"$tmp/display"
 	Xvfb -displayfd 3 -nolisten tcp -noreset "$@" \
@@ -190,7 +192,7 @@ XRESOURCES
 	wait "$dwm_pid"
 	dwm_pid=
 	kill -TERM "$server_pid"
-	wait "$server_pid"
+	wait "$server_pid" || :
 	server_pid=
 
 	# Requests, key sequences and monitor changes that once crashed dwm: a fresh
@@ -219,7 +221,7 @@ XRESOURCES
 		run_robustness "$fixture"
 	done
 	kill -TERM "$server_pid"
-	wait "$server_pid"
+	wait "$server_pid" || :
 	server_pid=
 	# RandR monitors, unlike Xvfb's heads, sit side by side and can be removed.
 	if command -v xrandr >/dev/null 2>&1; then
@@ -229,7 +231,7 @@ XRESOURCES
 			xrandr --setmonitor B 600/150x800/200+600+0 none
 			run_robustness "$fixture"
 			kill -TERM "$server_pid"
-			wait "$server_pid"
+			wait "$server_pid" || :
 			server_pid=
 		done
 	else
@@ -253,7 +255,7 @@ XRESOURCES
 		wait "$dwm_pid"
 		dwm_pid=
 		kill -TERM "$server_pid"
-		wait "$server_pid"
+		wait "$server_pid" || :
 		server_pid=
 
 		for mode in model keys; do
@@ -274,7 +276,7 @@ XRESOURCES
 				dwm_pid=
 			fi
 			kill -TERM "$server_pid"
-			wait "$server_pid"
+			wait "$server_pid" || :
 			server_pid=
 		done
 	else
@@ -297,7 +299,7 @@ XRESOURCES
 		wait "$dwm_pid"
 		dwm_pid=
 		kill -TERM "$server_pid"
-		wait "$server_pid"
+		wait "$server_pid" || :
 		server_pid=
 	else
 		printf '%s\n' 'X11 pointer monitor switch checks skipped; xrandr is unavailable'
@@ -326,11 +328,12 @@ XRESOURCES
 	wait "$dwm_pid"
 	dwm_pid=
 	kill -TERM "$server_pid"
-	wait "$server_pid"
+	wait "$server_pid" || :
 	server_pid=
 fi
 
-start_xvfb -screen 0 1200x800x24
+# The size of the monitor that Xvfb 26.1 reports whatever the screen size is.
+start_xvfb -screen 0 1280x1024x24
 printf 'dwm.borderpx: 1\ndwm.selbordercolor: #ffb86c\n' | xrdb -merge
 if [ -n "${DWM_X11_CAPTURE_DIR:-}" ]; then
 	"$tmp/x11-capture" root '#282a36'
